@@ -1973,6 +1973,8 @@ a.flip-col-btn:hover{
     font-family: var(--head-font);
 }
 .home-1-form select.form-control {
+    height: auto; /* Bootstrap's fixed height + 14px padding clipped the selected text */
+    line-height: 1.5;
     border: none;
     border-radius: 0;
     padding: 14px 0;

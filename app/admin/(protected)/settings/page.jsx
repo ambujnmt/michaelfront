@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import adminApi from '@/lib/adminApi'
+import { useAdminData, FormSkeleton, ErrorState } from '@/app/components/admin/LoadState'
 import { API_URL as API } from '@/service/config'
 
 const inputStyle = {
@@ -44,8 +45,13 @@ export default function Settings() {
   useEffect(() => {
     const data = localStorage.getItem('adminData')
     if (data) setProfile(JSON.parse(data))
-    adminApi.getSiteSettings().then(res => {
-      if (res.success && res.data) {
+  }, [])
+
+  // Website info / social links / newsletter image come from the API — those
+  // sections stay as skeletons until loaded, and show Retry on failure, so an
+  // empty form is never saved over the real settings.
+  const { status, error, load } = useAdminData(() => adminApi.getSiteSettings(), (res) => {
+      if (res.data) {
         setSiteInfo(prev => ({
           ...prev,
           site_name:     res.data.site_name     ?? '',
@@ -64,8 +70,7 @@ export default function Settings() {
           twitter:   res.data.twitter   ?? '',
         }))
       }
-    })
-  }, [])
+  })
 
   const handleNewsletterFileChange = (e) => {
     const file = e.target.files[0]
@@ -220,6 +225,11 @@ export default function Settings() {
         </div>
       </div>
 
+      {status === 'loading' ? (
+        <div className="col-12"><FormSkeleton fields={5} /><FormSkeleton fields={5} /></div>
+      ) : status === 'error' ? (
+        <div className="col-12" style={{ marginBottom: '20px' }}><ErrorState message={error} onRetry={load} /></div>
+      ) : (<>
       {/* Website Info */}
       <div className="col-12">
         <div style={cardStyle}>
@@ -435,6 +445,7 @@ export default function Settings() {
           </form>
         </div>
       </div>
+      </>)}
 
     </div>
   )

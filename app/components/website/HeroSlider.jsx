@@ -175,10 +175,8 @@ export default function HeroSlider() {
                 className="hero-btn"
                 style={{ animationDelay: `${0.3 + slide.title.length * 0.045 + 0.5}s` }}
               >
-                <Link href={slide.btn_link || '#'}>
-                  <button className="btn btn1" style={{ fontSize: '14px', padding: '14px 34px', letterSpacing: '0.05em' }}>
-                    {slide.btn_text}
-                  </button>
+                <Link href={slide.btn_link || '#'} className="btn btn1" style={{ fontSize: '14px', padding: '14px 34px', letterSpacing: '0.05em', textDecoration: 'none' }}>
+                  {slide.btn_text}
                 </Link>
               </div>
             )}

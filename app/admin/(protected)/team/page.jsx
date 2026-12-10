@@ -2,11 +2,14 @@
 
 import { useState, useEffect, useRef } from 'react'
 import adminApi from '@/lib/adminApi'
+import { useAdminData, TableSkeletonRows, TableErrorRow } from '@/app/components/admin/LoadState'
 import Swal from 'sweetalert2'
 import { BASE_URL } from '@/service/config'
 
 const thStyle = { padding: '14px 18px', color: '#94a3b8', fontWeight: '700', textAlign: 'left', fontSize: '12px', letterSpacing: '0.8px', textTransform: 'uppercase' }
 const tdStyle = (extra = {}) => ({ padding: '15px 18px', fontSize: '14px', color: '#cbd5e1', ...extra })
+
+const firstLetter = (t) => (t.name || t.name_de || t.name_en || t.email || '?').trim().charAt(0) || '?'
 
 function Label({ children }) {
   return <p style={{ color: '#64748b', fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.6px', margin: '0 0 5px' }}>{children}</p>
@@ -209,8 +212,8 @@ export default function TeamPage() {
   const [modal, setModal] = useState(null)
   const [selected, setSelected] = useState(null)
 
-  const load = () => adminApi.getTeam().then(d => { if (d.success) setItems(d.data) })
-  useEffect(() => { load() }, [])
+  const { status, error, load: initialLoad } = useAdminData(() => adminApi.getTeam(), (d) => setItems(d.data || []))
+  const load = (opts = { silent: true }) => initialLoad(opts)
 
   const handleDelete = async (id) => {
     const result = await Swal.fire({ title: 'Delete member?', text: 'This cannot be undone.', icon: 'warning', showCancelButton: true, confirmButtonColor: '#ef4444', confirmButtonText: 'Delete', cancelButtonText: 'Cancel' })
@@ -242,29 +245,31 @@ export default function TeamPage() {
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', background: '#141824' }}>
-                  {['#', 'Photo', 'Name', 'Position', 'Email', 'Status', 'Actions'].map(h => (
+                  {['Name', 'Position', 'Email', 'Status', 'Actions'].map(h => (
                     <th key={h} style={thStyle}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {items.length === 0 ? (
-                  <tr><td colSpan="7" style={{ padding: '60px', textAlign: 'center', color: '#64748b', fontSize: '15px' }}>
+                {status === 'loading' ? (<TableSkeletonRows cols={5} />) : status === 'error' ? (<TableErrorRow cols={5} message={error} onRetry={() => initialLoad()} />) : items.length === 0 ? (
+                  <tr><td colSpan="5" style={{ padding: '60px', textAlign: 'center', color: '#64748b', fontSize: '15px' }}>
                     <i className="fa fa-users" style={{ fontSize: '32px', display: 'block', marginBottom: '12px', color: '#334155' }} />
-                    No team members yet
+                    No Data Found
                   </td></tr>
-                ) : items.map((t, i) => (
+                ) : items.map((t) => (
                   <tr key={t.id} onClick={() => setSelected(t)}
                     style={{ borderBottom: '1px solid rgba(255,255,255,0.06)', cursor: 'pointer', background: selected?.id === t.id ? 'rgba(37,99,235,0.12)' : 'transparent', borderLeft: selected?.id === t.id ? '3px solid #2563eb' : '3px solid transparent', transition: 'all 0.15s' }}
                     onMouseEnter={e => { if (selected?.id !== t.id) e.currentTarget.style.background = 'rgba(255,255,255,0.04)' }}
                     onMouseLeave={e => { if (selected?.id !== t.id) e.currentTarget.style.background = 'transparent' }}>
-                    <td style={tdStyle({ color: '#64748b', fontWeight: '600' })}>{i + 1}</td>
-                    <td style={tdStyle()}>
-                      {t.image
-                        ? <img src={`${BASE_URL}${t.image}`} alt="" style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover' }} />
-                        : <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: '#2a3547', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><i className="fa fa-user" style={{ color: '#475569' }} /></div>}
+                    <td style={tdStyle({ color: '#f1f5f9', fontWeight: '700' })}>
+                      {/* First letter (or photo) in a circle before the name — same as Contacts */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        {t.image
+                          ? <img src={`${BASE_URL}${t.image}`} alt="" style={{ width: '36px', height: '36px', flexShrink: 0, borderRadius: '50%', objectFit: 'cover', border: '1px solid rgba(96,165,250,0.4)' }} />
+                          : <span style={{ width: '36px', height: '36px', flexShrink: 0, borderRadius: '50%', background: 'rgba(37,99,235,0.18)', border: '1px solid rgba(96,165,250,0.4)', color: '#93c5fd', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', fontWeight: '800', textTransform: 'uppercase' }}>{firstLetter(t)}</span>}
+                        <span>{t.name}</span>
+                      </div>
                     </td>
-                    <td style={tdStyle({ color: '#f1f5f9', fontWeight: '700' })}>{t.name}</td>
                     <td style={tdStyle({ color: '#94a3b8', fontSize: '13px' })}>{t.position || '—'}</td>
                     <td style={tdStyle({ color: '#64748b', fontSize: '13px' })}>{t.email || '—'}</td>
                     <td style={tdStyle()}>
@@ -306,7 +311,7 @@ export default function TeamPage() {
             <div style={{ textAlign: 'center', marginBottom: '16px' }}>
               {selected.image
                 ? <img src={`${BASE_URL}${selected.image}`} alt="" style={{ width: '80px', height: '80px', borderRadius: '50%', objectFit: 'cover', border: '3px solid rgba(96,165,250,0.3)', marginBottom: '10px' }} />
-                : <div style={{ width: '80px', height: '80px', borderRadius: '50%', background: '#2a3547', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 10px' }}><i className="fa fa-user" style={{ color: '#475569', fontSize: '28px' }} /></div>}
+                : <div style={{ width: '80px', height: '80px', borderRadius: '50%', background: 'rgba(37,99,235,0.18)', border: '1px solid rgba(96,165,250,0.4)', color: '#93c5fd', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 10px', fontSize: '30px', fontWeight: '800', textTransform: 'uppercase' }}>{firstLetter(selected)}</div>}
               <p style={{ color: '#f1f5f9', fontWeight: '700', margin: '0 0 3px', fontSize: '16px' }}>{selected.name}</p>
               <p style={{ color: '#64748b', margin: 0, fontSize: '13px' }}>{selected.position || '—'}</p>
             </div>

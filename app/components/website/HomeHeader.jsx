@@ -7,6 +7,7 @@ import { useLanguage } from '@/lib/LanguageContext'
 import { useSiteInfo } from '@/lib/SiteInfoContext'
 import websiteApi from '@/lib/websiteApi'
 import { API_URL as API } from '@/service/config'
+import LazyVideo from './LazyVideo'
 
 const t = {
   de: {
@@ -36,23 +37,30 @@ export default function HomeHeader() {
   const pathname = usePathname()
   const [scrolled, setScrolled] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [heroVideo, setHeroVideo] = useState('')
+  // null = admin API hasn't answered yet → don't start any download yet.
+  const [heroVideoSrc, setHeroVideoSrc] = useState(null)
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 80)
-    window.addEventListener('scroll', onScroll)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
+  // Editable in the admin panel (Video Banner → Top Hero Banner Video); falls
+  // back to the static asset if none is saved or the API fails. We wait for
+  // the API answer before setting a src. Before, the 45 MB static video
+  // started downloading and was then replaced by the admin video, so the
+  // visitor downloaded two hero videos.
   useEffect(() => {
+    let alive = true
     websiteApi.getVideoBanner().then(res => {
-      if (res.success && res.data?.hero_video) setHeroVideo(res.data.hero_video)
+      if (!alive) return
+      const v = res?.success && res.data?.hero_video
+      setHeroVideoSrc(v ? `${API}${v}` : '/assets/img/hero-vdo.mp4')
     })
+    return () => { alive = false }
   }, [])
-
-  // Editable in the admin panel (Video Banner → Top Hero Banner Video);
-  // falls back to the static asset until admin data has loaded or none is saved.
-  const heroVideoSrc = heroVideo ? `${API}${heroVideo}` : '/assets/img/hero-vdo.mp4'
 
   // Route change hote hi menu hamesha band ho jaye (refresh ho ya na ho, dono me consistent)
   useEffect(() => {
@@ -61,9 +69,8 @@ export default function HomeHeader() {
 
   return (
     <div className="video-container">
-      <video key={heroVideoSrc} autoPlay muted loop playsInline className="background-video">
-        <source src={heroVideoSrc} type="video/mp4" />
-      </video>
+      {/* Above the fold → not lazy, but still waits for the real URL */}
+      <LazyVideo src={heroVideoSrc} lazy={false} className="background-video" />
 
       <style>{`
         .hh-dropdown { position: relative; }

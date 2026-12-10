@@ -11,6 +11,7 @@ import HomeFooter from '../components/website/HomeFooter'
 import PropertyCarousel from '../components/website/PropertyCarousel'
 import MichaelLeberImmobilien from '../components/website/MichaelLeberImmobilien'
 import Newsletter from '../components/website/Newsletter'
+import LazyVideo from '../components/website/LazyVideo'
 
 const MODAL_STORAGE_KEY = 'newsletterModalLastShown'
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000
@@ -163,10 +164,13 @@ export default function Home() {
   const tr = translations.home[lang] || translations.home['de']
   const [showModal, setShowModal] = useState(false)
   const [videoBanner, setVideoBanner] = useState(null)
+  const [videoBannerLoaded, setVideoBannerLoaded] = useState(false)
 
+  // Shares the same (de-duplicated) request as the hero video in HomeHeader.
   useEffect(() => {
     websiteApi.getVideoBanner().then(res => {
       if (res.success) setVideoBanner(res.data)
+      setVideoBannerLoaded(true)
     })
   }, [])
 
@@ -174,7 +178,9 @@ export default function Home() {
   // falls back to the static asset/translation until admin data has loaded
   // or if a field is left empty.
   const videoBannerText = videoBanner?.[`text_${lang}`] || tr.sec3Text
-  const videoBannerSrc = videoBanner?.video ? `${API}${videoBanner.video}` : '/assets/img/p5-vdo2.mp4'
+  // null until the API answered, so the fallback is never downloaded just to be replaced.
+  const videoBannerSrc = !videoBannerLoaded ? null
+    : videoBanner?.video ? `${API}${videoBanner.video}` : '/assets/img/p5-vdo2.mp4'
 
   useEffect(() => {
     // Only show once every 24 hours, regardless of login/logout or new sessions.
@@ -206,9 +212,8 @@ export default function Home() {
 
       {/* ── SEC 2 — VIDEO BANNER ── */}
       <section className="p5-sec3">
-        <video key={videoBannerSrc} autoPlay muted loop playsInline className="background-video">
-          <source src={videoBannerSrc} type="video/mp4" />
-        </video>
+        {/* Below the fold → only starts downloading when scrolled near */}
+        <LazyVideo src={videoBannerSrc} className="background-video" />
         <div className="overlay"></div>
         <div className="content head-sec">
           <h1>{videoBannerText}</h1>

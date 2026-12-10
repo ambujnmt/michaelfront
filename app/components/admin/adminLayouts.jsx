@@ -9,10 +9,16 @@ export default function AdminLayout({ children }) {
 
   const router   = useRouter()
   const pathname = usePathname()
-  const [admin,       setAdmin]       = useState(null)
-  const [loading,     setLoading]     = useState(true)
-  const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [isMobile,    setIsMobile]    = useState(false)
+  // This component only renders in the browser (see (protected)/layout.jsx),
+  // so auth + screen size are read synchronously on the first render. No
+  // "Loading..." frame, and no sidebar jump on refresh.
+  const [token] = useState(() => localStorage.getItem('adminToken'))
+  const [admin] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('adminData')) } catch { return null }
+  })
+  const isMobileNow = () => window.matchMedia('(max-width: 991px)').matches
+  const [sidebarOpen, setSidebarOpen] = useState(() => !isMobileNow())
+  const [isMobile,    setIsMobile]    = useState(isMobileNow)
   const [navProgress, setNavProgress] = useState(false)
   const [prevPath,    setPrevPath]    = useState(null)
 
@@ -22,8 +28,13 @@ export default function AdminLayout({ children }) {
     const apply = (matches) => { setIsMobile(matches); setSidebarOpen(!matches) }
     apply(mq.matches)
     const onChange = (e) => setIsMobile(e.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
+    // Safari < 14 only supports the legacy addListener/removeListener API.
+    if (mq.addEventListener) mq.addEventListener('change', onChange)
+    else mq.addListener(onChange)
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener('change', onChange)
+      else mq.removeListener(onChange)
+    }
   }, [])
 
   // Show progress bar when pathname changes (navigation in progress → done)
@@ -33,21 +44,11 @@ export default function AdminLayout({ children }) {
   }, [pathname])
 
   useEffect(() => {
-    const token     = localStorage.getItem('adminToken')
-    const adminData = localStorage.getItem('adminData')
-    if (!token) {
-      router.push('/admin/login')
-    } else {
-      setAdmin(JSON.parse(adminData))
-      setLoading(false)
-    }
-  }, [])
+    if (!token) router.replace('/admin/login')
+  }, [token, router])
 
-  if (loading) return (
-    <div style={{ minHeight: '100vh', background: '#0f1623', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <p style={{ color: '#94a3b8', fontSize: '15px' }}>Loading...</p>
-    </div>
-  )
+  // Not logged in → blank admin background while redirecting to login.
+  if (!token) return <div style={{ minHeight: '100vh', background: '#0f1623' }} />
 
   return (
     <div style={{ height: '100vh', background: '#0f1623', display: 'flex', overflow: 'hidden', position: 'relative', zIndex: 0 }}>

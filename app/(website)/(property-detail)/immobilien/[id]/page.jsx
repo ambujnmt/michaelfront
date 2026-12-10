@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import cleanRichHtml from '@/lib/cleanRichHtml'
 import { useParams, usePathname } from 'next/navigation'
 import Link from 'next/link'
@@ -19,6 +19,138 @@ import { API_URL as API } from '@/service/config'
 function hasRichContent(html) {
   return !!html && html.replace(/<[^>]*>/g, '').trim().length > 0
 }
+
+/* ------------------------------------------------------------------ */
+/* FLOOR PLAN slider — pure React (no Owl), 2 columns, infinite loop   */
+/* Use only when images.length >= 3                                    */
+/* ------------------------------------------------------------------ */
+function FloorPlanSlider({ images, alt, onOpen }) {
+  const PER_VIEW = 2
+  const n = images.length
+
+  const [index, setIndex] = useState(0)
+  const [animate, setAnimate] = useState(true)
+  const [paused, setPaused] = useState(false)
+  const pendingPrev = useRef(false)
+  const touchStartX = useRef(null)
+
+  // original images + first PER_VIEW images again at the end,
+  // so the last position always shows 2 full images (no blank space)
+  const items = useMemo(() => [...images, ...images.slice(0, PER_VIEW)], [images])
+
+  const next = () => {
+    if (index >= n) return // wait for the silent jump back to 0
+    setAnimate(true)
+    setIndex((i) => i + 1)
+  }
+
+  const prev = () => {
+    if (index === 0) {
+      // jump (without animation) to the cloned end, then slide back one step
+      pendingPrev.current = true
+      setAnimate(false)
+      setIndex(n)
+    } else {
+      setAnimate(true)
+      setIndex((i) => i - 1)
+    }
+  }
+
+  // After reaching the cloned part, silently jump back to the real start
+  const handleTransitionEnd = (e) => {
+    if (e.target !== e.currentTarget) return
+    if (index >= n) {
+      setAnimate(false)
+      setIndex(index - n)
+    }
+  }
+
+  // Re-enable animation after a silent jump
+  useEffect(() => {
+    if (animate) return
+    let id2
+    const id1 = requestAnimationFrame(() => {
+      id2 = requestAnimationFrame(() => {
+        setAnimate(true)
+        if (pendingPrev.current) {
+          pendingPrev.current = false
+          setIndex(n - 1)
+        }
+      })
+    })
+    return () => { cancelAnimationFrame(id1); cancelAnimationFrame(id2) }
+  }, [animate, n])
+
+  // Autoplay
+  useEffect(() => {
+    if (paused) return
+    const t = setInterval(() => {
+      setAnimate(true)
+      setIndex((i) => (i >= n ? i : i + 1))
+    }, 4000)
+    return () => clearInterval(t)
+  }, [paused, n])
+
+  // Swipe support
+  const onTouchStart = (e) => { touchStartX.current = e.touches[0].clientX }
+  const onTouchEnd = (e) => {
+    if (touchStartX.current === null) return
+    const diff = e.changedTouches[0].clientX - touchStartX.current
+    touchStartX.current = null
+    if (Math.abs(diff) < 40) return
+    diff < 0 ? next() : prev()
+  }
+
+  const btnStyle = {
+    width: 32, height: 40, border: 'none', color: '#fff', cursor: 'pointer', fontSize: 16, lineHeight: '40px',
+  }
+
+  return (
+    <div
+      className="mt-4"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+    >
+      <div style={{ overflow: 'hidden', width: '100%' }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <div
+          onTransitionEnd={handleTransitionEnd}
+          style={{
+            display: 'flex',
+            width: '100%',
+            transform: `translateX(-${index * (100 / PER_VIEW)}%)`,
+            transition: animate ? 'transform 0.6s ease' : 'none',
+            willChange: 'transform',
+          }}
+        >
+          {items.map((img, i) => (
+            <div key={`${img.id}-${i}`} style={{ flex: `0 0 ${100 / PER_VIEW}%`, padding: '0 10px', boxSizing: 'border-box' }}>
+              <div className="wt-box">
+                <div
+                  className="wt-thum-bx"
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}
+                >
+                  <img
+                    src={`${API}${img.image}`}
+                    alt={alt}
+                    draggable={false}
+                    onClick={() => onOpen(i % n)}
+                    style={{ borderRadius: '6px', margin: '0 auto', maxWidth: '100%', width: '100%', height: 'auto', display: 'block', cursor: 'zoom-in' }}
+                  />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'center', gap: 4, marginTop: 20 }}>
+        <button type="button" aria-label="Previous" onClick={prev} style={{ ...btnStyle, background: '#808080' }}>‹</button>
+        <button type="button" aria-label="Next" onClick={next} style={{ ...btnStyle, background: '#111' }}>›</button>
+      </div>
+    </div>
+  )
+}
+
 function OtherPropertiesSlider({ properties }) {
   useEffect(() => {
     if (!properties.length) return
@@ -67,6 +199,7 @@ export default function PropertyDetail() {
   const [gallery,  setGallery]  = useState([])
   const [others,   setOthers]   = useState([])
   const [apartmentImages, setApartmentImages] = useState([])
+  const [lightboxIndex, setLightboxIndex] = useState(null)
 
   // The DE/EN toggle in the header switches `lang` live, so derive the
   // displayed copy from the raw row rather than re-fetching. EN falls back
@@ -102,11 +235,11 @@ export default function PropertyDetail() {
             const imgRes = await websiteApi.getPropertyImages(propRes.data.id)
             if (imgRes.success) setGallery(imgRes.data)
           } catch (_) {}
-          if ((propRes.data.property_type || 'villa') === 'apartment') {
+          if (['apartment', 'villa'].includes(propRes.data.property_type || 'villa')) {
             try {
               const aptRes = await websiteApi.getApartmentImages(propRes.data.id)
-              if (aptRes.success) setApartmentImages(aptRes.data)
-            } catch (_) {}
+              setApartmentImages(aptRes.success && Array.isArray(aptRes.data) ? aptRes.data : [])
+            } catch (_) { setApartmentImages([]) }
           } else {
             setApartmentImages([])
           }
@@ -130,6 +263,7 @@ export default function PropertyDetail() {
     setMenuOpen(false)
   }, [pathname])
 
+  // HERO slider (Owl)
   useEffect(() => {
     if (loading || !property) return
     let retryTimer = null
@@ -158,41 +292,17 @@ export default function PropertyDetail() {
     return () => { clearTimeout(heroTimer); clearTimeout(retryTimer) }
   }, [loading, property, gallery])
 
-  useEffect(() => {
-    if (loading || !property) return
-    const floorTimer = setTimeout(() => {
-      const jq = window.jQuery
-      if (!jq || !jq.fn || !jq.fn.owlCarousel) return
-      const $el = jq('.floor-plan-slider')
-      if (!$el.length) return
-      if ($el.hasClass('owl-loaded')) $el.trigger('destroy.owl.carousel').removeClass('owl-loaded owl-drag')
-      // apartmentImages is only populated for apartment listings
-      const slideCount = apartmentImages.length > 0 ? apartmentImages.length : gallery.length
-      $el.owlCarousel({
-        loop: slideCount > 1,
-        margin: 16,
-        nav: true,
-        dots: false,
-        autoplay: slideCount > 1,
-        autoplayTimeout: 4000,
-        autoplaySpeed: 800,
-        autoplayHoverPause: true,
-        mouseDrag: true,
-        touchDrag: true,
-        responsive: {
-          0:   { items: slideCount >= 2 ? 2 : 1 },
-          768: { items: slideCount >= 2 ? 2 : 1 },
-          1200:{ items: slideCount >= 3 ? 3 : slideCount },
-        },
-      })
-    }, 500)
-    return () => clearTimeout(floorTimer)
-  }, [loading, property, gallery, apartmentImages])
+  // NOTE: the FLOOR PLAN slider no longer uses Owl — see <FloorPlanSlider /> above.
 
   useEffect(() => {
     if (loading || !property) return
-    const timer = setTimeout(() => {
+    let retryTimer = null
+    let tries = 0
+    const tryInit = () => {
       const jq = window.jQuery
+      // Wait until the plugins this block needs have actually loaded.
+      const ready = jq && jq.fn && jq.fn.isotope && jq.fn.magnificPopup && jq.fn.scrolla
+      if (!ready && tries++ < 50) { retryTimer = setTimeout(tryInit, 300); return }
       if (!jq) return
       if (jq.fn && jq.fn.isotope) {
         const $grid = jq('.portfolio-wrap')
@@ -229,22 +339,16 @@ export default function PropertyDetail() {
         })
         ev.stopPropagation()
       })
-      jq('button.scroltop').off('click.top').on('click.top', function () {
-        jq('html, body').animate({ scrollTop: 0 }, 1000)
-        return false
-      })
-      jq(window).off('scroll.scroltop').on('scroll.scroltop', function () {
-        jq(window).scrollTop() > 900
-          ? jq('button.scroltop').fadeIn(1000)
-          : jq('button.scroltop').fadeOut(1000)
-      })
+      // Scroll-to-top is handled natively by <Footer /> (React); the old
+      // jQuery button here was a second, overlapping copy of it.
       jq(window).off('scroll.colorFill').on('scroll.colorFill', function () {
         jq(window).scrollTop() >= 100
           ? jq('.is-fixed').addClass('color-fill')
           : jq('.is-fixed').removeClass('color-fill')
       })
-    }, 400)
-    return () => clearTimeout(timer)
+    }
+    const timer = setTimeout(tryInit, 400)
+    return () => { clearTimeout(timer); clearTimeout(retryTimer) }
   }, [loading, property])
 
   const handleSubmit = async (e) => {
@@ -265,10 +369,33 @@ export default function PropertyDetail() {
   const isLand      = propType === 'various'
   const isHouse     = propType === 'villa'
   const isApartment = propType === 'apartment'
+  const hasFloorPlan = isApartment || isHouse
 
-  // For apartments, the FLOOR PLAN slider shows the apartment images;
-  // everything else keeps using the regular gallery.
-  const floorPlanImages = isApartment && apartmentImages.length > 0 ? apartmentImages : gallery
+  // FLOOR PLAN shows only the floor plan images saved in the backend — no
+  // fallback to the gallery or hero image. When all floor plans are removed
+  // in the admin panel, the whole section is hidden.
+  const floorPlanImages = hasFloorPlan ? apartmentImages : []
+  const showFloorPlan   = floorPlanImages.length > 0
+
+  // Sources used by the popup
+  const lightboxSrcs = floorPlanImages.map(img => `${API}${img.image}`)
+
+  // Close popup with ESC, navigate with arrow keys, lock page scroll while open
+  useEffect(() => {
+    if (lightboxIndex === null) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') setLightboxIndex(null)
+      if (e.key === 'ArrowRight') setLightboxIndex(i => (i + 1) % lightboxSrcs.length)
+      if (e.key === 'ArrowLeft') setLightboxIndex(i => (i - 1 + lightboxSrcs.length) % lightboxSrcs.length)
+    }
+    window.addEventListener('keydown', onKey)
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prevOverflow
+    }
+  }, [lightboxIndex, lightboxSrcs.length])
 
   return (
     <div className="page-wraper">
@@ -655,10 +782,8 @@ export default function PropertyDetail() {
                     />
                     <div className="mt-5"></div>
                     <div className="text-center">
-                      <a href="#anfragen">
-                        <button type="button" className="btn btn1">
-                          {tr.exposeBtn}
-                        </button>
+                      <a href="#anfragen" className="btn btn1" style={{ textDecoration: 'none' }}>
+                        {tr.exposeBtn}
                       </a>
                     </div>
                   </div>
@@ -745,7 +870,7 @@ export default function PropertyDetail() {
             border: 1px solid #d9d8d8; padding: 8px 10px;
           }
           /* honour alignment picked in the admin editor */
-          // .rich-content .ql-align-center { text-align: center; }
+          /* .rich-content .ql-align-center { text-align: center; } */
           .rich-content .ql-align-right { text-align: right; }
           .rich-content .ql-align-justify { text-align: justify; }
           .rich-content .ql-indent-1 { padding-left: 3em; }
@@ -806,60 +931,50 @@ export default function PropertyDetail() {
           </div>
         </section>
 
-        {/* FLOOR PLAN — apartments only */}
-        {isApartment && (
-        <section className="p3-sec5">
-          <div className="section-full">
-            <div className="container">
-              <div className="row">
-                <div className="col-lg-12 col-md-12 head-sec-page text-center"><h3>{tr.floorPlanTitle}</h3></div>
-              </div>
-              <div className="owl-carousel owl-theme floor-plan-slider mt-4">
-                {floorPlanImages.length > 0 ? floorPlanImages.map((img) => (
-                  <div className="item" key={img.id}>
-                    <div className="wt-box">
-                      <div
-                        className="wt-thum-bx"
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          textAlign: 'center'
-                        }}
-                      >
-                        <img
-                          src={`${API}${img.image}`}
-                          alt={property.title}
-                          style={{ borderRadius: '6px', margin: '0 auto', maxWidth: '100%' }}
-                        />
-                      </div>
-                    </div>
+        {/* FLOOR PLAN — apartments and houses, only when floor plan images exist */}
+        {showFloorPlan && (
+          <section className="p3-sec5">
+            <div className="section-full">
+              <div className="container">
+                <div className="row">
+                  <div className="col-lg-12 col-md-12 head-sec-page text-center">
+                    <h3>{tr.floorPlanTitle}</h3>
                   </div>
-                )) : (
-                  <div className="item">
-                    <div className="wt-box">
-                      <div
-                        className="wt-thum-bx"
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          textAlign: 'center'
-                        }}
-                      >
-                        <img
-                          src={heroImg}
-                          alt={property.title}
-                          style={{ borderRadius: '6px', margin: '0 auto', maxWidth: '100%' }}
-                        />
+                </div>
+
+                {floorPlanImages.length > 2 ? (
+                  /* 3+ images → React slider, 2 columns, infinite loop, no blank space */
+                  <FloorPlanSlider
+                    key={`floor-slider-${floorPlanImages.length}`}
+                    images={floorPlanImages}
+                    alt={property.title}
+                    onOpen={(i) => setLightboxIndex(i)}
+                  />
+                ) : (
+                  /* 1–2 images → static columns: 1 image = col-6 centered, 2 images = col-6 + col-6 */
+                  <div className="row justify-content-center mt-4">
+                    {floorPlanImages.map((img, i) => (
+                      <div className="col-6" key={img.id}>
+                        <div className="wt-box">
+                          <div
+                            className="wt-thum-bx"
+                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}
+                          >
+                            <img
+                              src={`${API}${img.image}`}
+                              alt={property.title}
+                              onClick={() => setLightboxIndex(i)}
+                              style={{ borderRadius: '6px', margin: '0 auto', maxWidth: '100%', height: 'auto', cursor: 'zoom-in' }}
+                            />
+                          </div>
+                        </div>
                       </div>
-                    </div>
+                    ))}
                   </div>
                 )}
               </div>
             </div>
-          </div>
-        </section>
+          </section>
         )}
 
         {/* ── Objektdetails — field set depends on property type ── */}
@@ -1028,8 +1143,70 @@ export default function PropertyDetail() {
 
       </>)}
 
+      {/* FLOOR PLAN POPUP */}
+      {lightboxIndex !== null && lightboxSrcs[lightboxIndex] && (
+        <div
+          onClick={() => setLightboxIndex(null)}
+          style={{
+            position: 'fixed', inset: 0, zIndex: 99999,
+            background: 'rgba(0,0,0,0.85)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            padding: '20px',
+          }}
+        >
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={() => setLightboxIndex(null)}
+            style={{
+              position: 'absolute', top: 16, right: 20, width: 44, height: 44,
+              borderRadius: '50%', border: '2px solid rgba(255,255,255,0.6)',
+              background: 'rgba(255,255,255,0.15)', color: '#fff', fontSize: 22, cursor: 'pointer',
+            }}
+          >
+            ×
+          </button>
+
+          {lightboxSrcs.length > 1 && (
+            <button
+              type="button"
+              aria-label="Previous"
+              onClick={(e) => { e.stopPropagation(); setLightboxIndex(i => (i - 1 + lightboxSrcs.length) % lightboxSrcs.length) }}
+              style={{
+                position: 'absolute', left: 16, top: '50%', transform: 'translateY(-50%)',
+                width: 44, height: 44, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.6)',
+                background: 'rgba(255,255,255,0.15)', color: '#fff', fontSize: 20, cursor: 'pointer',
+              }}
+            >
+              ‹
+            </button>
+          )}
+
+          <img
+            src={lightboxSrcs[lightboxIndex]}
+            alt={property?.title}
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: '100%', maxHeight: '90vh', objectFit: 'contain', borderRadius: 6 }}
+          />
+
+          {lightboxSrcs.length > 1 && (
+            <button
+              type="button"
+              aria-label="Next"
+              onClick={(e) => { e.stopPropagation(); setLightboxIndex(i => (i + 1) % lightboxSrcs.length) }}
+              style={{
+                position: 'absolute', right: 16, top: '50%', transform: 'translateY(-50%)',
+                width: 44, height: 44, borderRadius: '50%', border: '2px solid rgba(255,255,255,0.6)',
+                background: 'rgba(255,255,255,0.15)', color: '#fff', fontSize: 20, cursor: 'pointer',
+              }}
+            >
+              ›
+            </button>
+          )}
+        </div>
+      )}
+
       <Footer />
-      <button className="scroltop"><span className="iconmoon-house relative" id="btn-vibrate"></span>Top</button>
 
     </div>
   )

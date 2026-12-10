@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import dynamic from 'next/dynamic'
 import adminApi from '@/lib/adminApi'
+import { useAdminData, FormSkeleton, ErrorState } from '@/app/components/admin/LoadState'
 import { API_URL as API } from '@/service/config'
 
 const QuillEditor = dynamic(() => import('@/app/components/admin/QuillEditor'), { ssr: false })
@@ -112,21 +113,21 @@ function EditorPair({ icon, label, name, form, setForm, placeholder, hint }) {
 export default function VerkaufPageSettings() {
   const [form, setForm] = useState(emptyForm)
   const [loading, setLoading] = useState(false)
-  const [loaded, setLoaded] = useState(false)
   const [msg, setMsg] = useState('')
 
   const [imageFile, setImageFile] = useState(null)
   const [savedImage, setSavedImage] = useState('')
   const [preview, setPreview] = useState('')
 
-  useEffect(() => {
-    adminApi.getVerkaufPage().then(res => {
+  // Form stays hidden until the saved content has loaded — if the request
+  // fails we show an error + Retry instead of an empty form that could be
+  // saved over the real content.
+  const { status, error, load } = useAdminData(() => adminApi.getVerkaufPage(), (res) => {
       if (res.success && res.data) {
         setForm(prev => ({ ...prev, ...res.data }))
         if (res.data.image) setSavedImage(res.data.image)
       }
-    }).finally(() => setLoaded(true))
-  }, [])
+  })
 
   const handleImageChange = (e) => {
     const file = e.target.files[0]
@@ -152,9 +153,8 @@ export default function VerkaufPageSettings() {
     setTimeout(() => setMsg(''), 3000)
   }
 
-  if (!loaded) {
-    return <div style={{ textAlign: 'center', padding: '60px', color: '#64748b' }}><i className="fa fa-spinner fa-spin" style={{ fontSize: '28px' }} /></div>
-  }
+  if (status === 'loading') return <FormSkeleton fields={6} editor />
+  if (status === 'error') return <ErrorState message={error} onRetry={load} />
 
   return (
     <form onSubmit={handleSubmit}>

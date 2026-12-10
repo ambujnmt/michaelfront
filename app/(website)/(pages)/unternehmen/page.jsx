@@ -38,23 +38,26 @@ export default function UberUns() {
       const $el = jq('.team-slider')
       if (!$el.length) { retryTimer = setTimeout(tryInit, 300); return }
       if ($el.hasClass('owl-loaded')) $el.trigger('destroy.owl.carousel').removeClass('owl-loaded owl-drag')
+      // Owl's `loop` clones items to fill the row — with few members that shows
+      // the same person twice. Only loop/autoplay when there are more members
+      // than visible slots at that breakpoint.
+      const count = members.length
+      const bp = (items) => {
+        const scroll = count > items
+        return { items, loop: scroll, autoplay: scroll, dots: scroll, mouseDrag: scroll, touchDrag: scroll }
+      }
       $el.owlCarousel({
-        loop: true,
         margin: 24,
         nav: false,
-        dots: true,
         dotsClass: 'owl-dashed-dot',
-        autoplay: true,
         autoplayTimeout: 4000,
         autoplaySpeed: 800,
         autoplayHoverPause: true,
-        mouseDrag: true,
-        touchDrag: true,
         responsive: {
-          0:    { items: 1 },
-          576:  { items: 2 },
-          992:  { items: 3 },
-          1200: { items: 4 },
+          0:    bp(1),
+          576:  bp(2),
+          992:  bp(3),
+          1200: bp(4),
         },
       })
     }
@@ -99,6 +102,8 @@ export default function UberUns() {
             @media (max-width: 767px) {
               .about-img-full { height: auto; object-fit: contain; margin-bottom: 28px; }
             }
+            /* center the cards when there are fewer members than slots */
+            .team-slider .owl-stage { margin: 0 auto; }
             .team-card-img { height: 270px; }
             @media (max-width: 767px) {
               .team-card-img { height: 330px; }
@@ -156,7 +161,7 @@ export default function UberUns() {
       </section>
 
       {/* ── Team section — appended right below About content ── */}
-      <section className="section-padding pt-0">
+      <section className="section-padding pt-0" style={{ paddingBottom: '40px' }}>
         <div className="container">
           <div className="head-sec-page text-center m-5">
             <h1 className="team-heading" style={{ margin: 0, fontWeight: 700 }}>{trTeam.bannerTitle}</h1>

@@ -48,6 +48,9 @@ export default function AdminLogin() {
       if (data.success) {
         localStorage.setItem('adminToken', data.token)
         localStorage.setItem('adminData', JSON.stringify(data.admin))
+        // Pre-fetch dashboard numbers while the success alert is open, so the
+        // dashboard opens with its cards already filled in.
+        adminApi.getStats().catch(() => {})
         alert(t.successAlert)
         router.push('/admin/dashboard')
       } else {

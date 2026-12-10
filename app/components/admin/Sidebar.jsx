@@ -25,6 +25,10 @@ const menuItems = [
   { label: 'Settings',     path: '/admin/settings',     icon: 'fa-cog' },
 ]
 
+// Dashboard stays fixed at the top; everything else scrolls below it.
+const fixedItems  = menuItems.filter(i => i.path === '/admin/dashboard')
+const scrollItems = menuItems.filter(i => i.path !== '/admin/dashboard')
+
 export default function Sidebar({ onNavigate }) {
   const router   = useRouter()
   const pathname = usePathname()
@@ -48,6 +52,54 @@ export default function Sidebar({ onNavigate }) {
     })
   }
 
+  const renderItem = (item) => {
+    const isActive = pathname === item.path
+    return (
+      <li key={item.label} style={{ marginBottom: '2px' }}>
+        <Link
+          href={item.path}
+          onClick={() => !isActive && onNavigate?.()}
+          style={{
+            display: 'flex', alignItems: 'center', gap: '12px',
+            padding: '11px 14px', borderRadius: '10px',
+            background: isActive ? 'rgba(37,99,235,0.18)' : 'transparent',
+            color: isActive ? '#60a5fa' : '#8ea3ba',
+            fontWeight: isActive ? '700' : '500',
+            fontSize: '13.5px', textDecoration: 'none',
+            borderLeft: isActive ? '3px solid #3b82f6' : '3px solid transparent',
+            transition: 'all 0.18s',
+            position: 'relative',
+          }}
+          onMouseEnter={e => {
+            if (!isActive) {
+              e.currentTarget.style.background = 'rgba(255,255,255,0.05)'
+              e.currentTarget.style.color = '#94a3b8'
+              e.currentTarget.style.borderLeft = '3px solid rgba(59,130,246,0.3)'
+            }
+          }}
+          onMouseLeave={e => {
+            if (!isActive) {
+              e.currentTarget.style.background = 'transparent'
+              e.currentTarget.style.color = '#8ea3ba'
+              e.currentTarget.style.borderLeft = '3px solid transparent'
+            }
+          }}
+        >
+          {/* Icon box */}
+          <span style={{
+            width: '32px', height: '32px', borderRadius: '8px', flexShrink: 0,
+            background: isActive ? 'rgba(59,130,246,0.2)' : 'rgba(255,255,255,0.04)',
+            border: `1px solid ${isActive ? 'rgba(59,130,246,0.35)' : 'rgba(255,255,255,0.06)'}`,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>
+            <i className={`fa ${item.icon}`} style={{ fontSize: '13px', color: isActive ? '#60a5fa' : '#6b85a0' }} />
+          </span>
+          {item.label}
+        </Link>
+      </li>
+    )
+  }
+
   return (
     <div style={{
       width: '260px', height: '100vh', flexShrink: 0,
@@ -58,67 +110,22 @@ export default function Sidebar({ onNavigate }) {
 
       {/* Logo area */}
       <div style={{
-        padding: '28px 24px 22px',
-        borderBottom: '1px solid rgba(255,255,255,0.06)',
+        padding: '7px 71px 3px',
+        // borderBottom: '1px solid rgba(255,255,255,0.06)',
       }}>
         <img src="/assets/img/logo.png" alt="logo" style={{ width: '120px', display: 'block' }} />
       </div>
 
-      {/* Nav */}
-      <nav className="hide-scroll" style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', padding: '16px 12px' }}>
+      {/* Dashboard — fixed, stays visible while the rest of the menu scrolls */}
+      <ul style={{ listStyle: 'none', padding: '16px 12px 0', margin: 0, flexShrink: 0 }}>
+        {fixedItems.map(renderItem)}
+      </ul>
 
-        <p style={{ color: '#4a5f7a', fontSize: '10px', fontWeight: '800', letterSpacing: '1.8px', margin: '0 0 10px 10px' }}>
-          MENU
-        </p>
+      {/* Nav */}
+      <nav className="hide-scroll" style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', padding: '0 12px 16px' }}>
 
         <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-          {menuItems.map((item) => {
-            const isActive = pathname === item.path
-            return (
-              <li key={item.label} style={{ marginBottom: '2px' }}>
-                <Link
-                  href={item.path}
-                  onClick={() => !isActive && onNavigate?.()}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: '12px',
-                    padding: '11px 14px', borderRadius: '10px',
-                    background: isActive ? 'rgba(37,99,235,0.18)' : 'transparent',
-                    color: isActive ? '#60a5fa' : '#8ea3ba',
-                    fontWeight: isActive ? '700' : '500',
-                    fontSize: '13.5px', textDecoration: 'none',
-                    borderLeft: isActive ? '3px solid #3b82f6' : '3px solid transparent',
-                    transition: 'all 0.18s',
-                    position: 'relative',
-                  }}
-                  onMouseEnter={e => {
-                    if (!isActive) {
-                      e.currentTarget.style.background = 'rgba(255,255,255,0.05)'
-                      e.currentTarget.style.color = '#94a3b8'
-                      e.currentTarget.style.borderLeft = '3px solid rgba(59,130,246,0.3)'
-                    }
-                  }}
-                  onMouseLeave={e => {
-                    if (!isActive) {
-                      e.currentTarget.style.background = 'transparent'
-                      e.currentTarget.style.color = '#8ea3ba'
-                      e.currentTarget.style.borderLeft = '3px solid transparent'
-                    }
-                  }}
-                >
-                  {/* Icon box */}
-                  <span style={{
-                    width: '32px', height: '32px', borderRadius: '8px', flexShrink: 0,
-                    background: isActive ? 'rgba(59,130,246,0.2)' : 'rgba(255,255,255,0.04)',
-                    border: `1px solid ${isActive ? 'rgba(59,130,246,0.35)' : 'rgba(255,255,255,0.06)'}`,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  }}>
-                    <i className={`fa ${item.icon}`} style={{ fontSize: '13px', color: isActive ? '#60a5fa' : '#6b85a0' }} />
-                  </span>
-                  {item.label}
-                </Link>
-              </li>
-            )
-          })}
+          {scrollItems.map(renderItem)}
         </ul>
       </nav>
 
@@ -143,6 +150,8 @@ export default function Sidebar({ onNavigate }) {
             <i className="fa fa-sign-out" style={{ fontSize: '13px', color: '#f87171' }} />
           </span>
           Logout
+          {/* Right-side icon */}
+          <i className="fa fa-power-off" aria-hidden="true" style={{ marginLeft: 'auto', fontSize: '15px', color: 'inherit' }} />
         </button>
       </div>
 

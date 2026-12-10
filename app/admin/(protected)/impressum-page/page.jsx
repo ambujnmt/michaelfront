@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import dynamic from 'next/dynamic'
 import adminApi from '@/lib/adminApi'
+import { useAdminData, FormSkeleton, ErrorState } from '@/app/components/admin/LoadState'
 
 const QuillEditor = dynamic(() => import('@/app/components/admin/QuillEditor'), { ssr: false })
 
@@ -67,7 +68,10 @@ function TextFieldPair({ icon, label, name, form, setForm, placeholder }) {
 }
 
 function SectionCard({ index, section, onChange, onRemove }) {
-  const update = (key, val) => onChange(index, { ...section, [key]: val })
+  // Send only the changed field — the parent merges it into the latest state.
+  // Spreading `section` here used a stale copy: the DE and EN Quill editors
+  // both fire onChange on mount and overwrote each other in an endless loop.
+  const update = (key, val) => onChange(index, key, val)
 
   return (
     <div className="col-12 mb-4">
@@ -111,13 +115,13 @@ function SectionCard({ index, section, onChange, onRemove }) {
           <div className="col-lg-6">
             <label style={labelStyle}>Content<span style={langTag('de')}>DE</span></label>
             <div className="impressum-section-quill" style={{ marginBottom: '16px' }}>
-              <QuillEditor value={section.content_de} onChange={val => update('content_de', val)} placeholder="Section content..." />
+              <QuillEditor value={section.content_de || ''} onChange={val => update('content_de', val)} placeholder="Section content..." />
             </div>
           </div>
           <div className="col-lg-6">
             <label style={labelStyle}>Content<span style={langTag('en')}>EN</span></label>
             <div className="impressum-section-quill" style={{ marginBottom: '16px' }}>
-              <QuillEditor value={section.content_en} onChange={val => update('content_en', val)} placeholder="Section content..." />
+              <QuillEditor value={section.content_en || ''} onChange={val => update('content_en', val)} placeholder="Section content..." />
             </div>
           </div>
         </div>
@@ -129,22 +133,24 @@ function SectionCard({ index, section, onChange, onRemove }) {
 export default function ImpressumPageSettings() {
   const [form, setForm] = useState(emptyForm)
   const [loading, setLoading] = useState(false)
-  const [loaded, setLoaded] = useState(false)
   const [msg, setMsg] = useState('')
 
-  useEffect(() => {
-    adminApi.getImpressumPage().then(res => {
+  // Form stays hidden until the saved content has loaded — if the request
+  // fails we show an error + Retry instead of an empty form that could be
+  // saved over the real content.
+  const { status, error, load } = useAdminData(() => adminApi.getImpressumPage(), (res) => {
       if (res.success && res.data) {
         setForm(prev => ({ ...prev, ...res.data, sections: Array.isArray(res.data.sections) ? res.data.sections : [] }))
       }
-    }).finally(() => setLoaded(true))
-  }, [])
+  })
 
   const addSection = () => setForm(f => ({ ...f, sections: [...f.sections, { ...emptySection }] }))
 
-  const updateSection = (index, updated) => setForm(f => ({
-    ...f, sections: f.sections.map((s, i) => i === index ? updated : s)
-  }))
+  const updateSection = (index, key, val) => setForm(f => {
+    const current = f.sections[index]
+    if (!current || current[key] === val) return f // no change → no re-render
+    return { ...f, sections: f.sections.map((s, i) => i === index ? { ...s, [key]: val } : s) }
+  })
 
   const removeSection = (index) => setForm(f => ({
     ...f, sections: f.sections.filter((_, i) => i !== index)
@@ -159,9 +165,8 @@ export default function ImpressumPageSettings() {
     setTimeout(() => setMsg(''), 3000)
   }
 
-  if (!loaded) {
-    return <div style={{ textAlign: 'center', padding: '60px', color: '#64748b' }}><i className="fa fa-spinner fa-spin" style={{ fontSize: '28px' }} /></div>
-  }
+  if (status === 'loading') return <FormSkeleton fields={4} editor />
+  if (status === 'error') return <ErrorState message={error} onRetry={load} />
 
   return (
     <form onSubmit={handleSubmit}>

@@ -76,7 +76,7 @@ export default function BlogDetail() {
           {/* Page Heading */}
           <div className="row mb-4">
             <div className="col-12">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '8px' }}>
                 <h1 style={{ fontSize: '38px', fontWeight: '700', textTransform: 'uppercase', margin: 0, fontFamily: 'var(--head-font)' }}>
                   {t.pageTitle}
                 </h1>
@@ -92,10 +92,10 @@ export default function BlogDetail() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '40px', paddingBottom: '48px', flexWrap: 'wrap' }}>
 
             {/* Left — Image */}
-            <div style={{ flex: '0 0 calc(50% - 20px)', minWidth: '280px' }}>
+            <div style={{ flex: '1 1 calc(50% - 20px)', minWidth: 'min(280px, 100%)' }}>
               <div style={{ borderRadius: '16px', overflow: 'hidden', boxShadow: '0 20px 60px rgba(0,0,0,0.12)' }}>
                 <img src={imgSrc} alt={post.title}
-                  style={{ width: '100%', height: '420px', objectFit: 'cover', display: 'block' }} />
+                  style={{ width: '100%', height: 'clamp(220px, 60vw, 420px)', objectFit: 'cover', display: 'block' }} />
               </div>
             </div>
 

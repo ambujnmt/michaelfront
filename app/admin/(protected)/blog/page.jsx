@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import adminApi from '@/lib/adminApi'
+import { useAdminData, TableSkeletonRows, TableErrorRow } from '@/app/components/admin/LoadState'
 import Swal from 'sweetalert2'
 
 const QuillEditor = dynamic(() => import('@/app/components/admin/QuillEditor'), { ssr: false })
@@ -206,8 +207,8 @@ export default function BlogPage() {
   const [page, setPage] = useState(1)
   const PER_PAGE = 10
 
-  const load = () => adminApi.getBlogs().then(d => { if (d.success) setPosts(d.data) })
-  useEffect(() => { load() }, [])
+  const { status, error, load: initialLoad } = useAdminData(() => adminApi.getBlogs(), (d) => setPosts(d.data || []))
+  const load = (opts = { silent: true }) => initialLoad(opts)
 
   const handleDelete = async (id) => {
     if (!confirm('Delete this blog post?')) return
@@ -273,10 +274,10 @@ export default function BlogPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.length === 0 ? (
+                {status === 'loading' ? (<TableSkeletonRows cols={7} />) : status === 'error' ? (<TableErrorRow cols={7} message={error} onRetry={() => initialLoad()} />) : filtered.length === 0 ? (
                   <tr><td colSpan="7" style={{ padding: '60px', textAlign: 'center', color: '#64748b', fontSize: '15px' }}>
                     <i className="fa fa-pencil-square-o" style={{ fontSize: '32px', display: 'block', marginBottom: '12px', color: '#334155' }} />
-                    {search || categoryFilter !== 'All' || statusFilter !== 'All' ? 'No matching posts found' : 'No blog posts yet'}
+                    {search || categoryFilter !== 'All' || statusFilter !== 'All' ? 'No matching posts found' : 'No Data Found'}
                   </td></tr>
                 ) : paginated.map((p, i) => (
                   <tr key={p.id} onClick={() => setSelected(p)}
@@ -320,7 +321,7 @@ export default function BlogPage() {
 
           {/* Footer */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px', flexWrap: 'wrap', gap: '12px' }}>
-            <p style={{ color: '#64748b', margin: 0, fontSize: '13px' }}>{filtered.length} / {posts.length} posts</p>
+            {status === 'success' && <p style={{ color: '#64748b', margin: 0, fontSize: '13px' }}>{filtered.length} / {posts.length} posts</p>}
             <Pagination page={page} totalPages={totalPages} setPage={setPage} />
           </div>
         </div>

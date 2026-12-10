@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import adminApi from '@/lib/adminApi'
+import { useAdminData, unwrap, FormSkeleton, ErrorState } from '@/app/components/admin/LoadState'
 import PropertyForm from '../../PropertyForm'
 import Swal from 'sweetalert2'
 
@@ -16,14 +17,16 @@ export default function EditProperty() {
   const [galleryFiles, setGalleryFiles] = useState([])
   const [existingGallery, setExistingGallery] = useState([])
 
-  useEffect(() => {
-    const load = async () => {
-      const [propRes, imgRes] = await Promise.all([
-        adminApi.getProperty(id),
-        adminApi.getPropertyImages(id),
-      ])
-      if (propRes.success) {
-        const p = propRes.data
+  const { status, error, load } = useAdminData(async () => {
+    const [propRes, imgRes] = await Promise.all([
+      adminApi.getProperty(id),
+      adminApi.getPropertyImages(id).catch(() => null), // gallery is optional
+    ])
+    unwrap(propRes)
+    return { propRes, imgRes }
+  }, ({ propRes, imgRes }) => {
+      {
+        const p = propRes.data || {}
         setForm({
           title: p.title, location: p.location, price: p.price,
           size: p.size, plot_size:p.plot_size, outdoor_area:p.outdoor_area, rooms: p.rooms, bedrooms: p.bedrooms || 0,
@@ -37,9 +40,7 @@ export default function EditProperty() {
           commission: p.commission || '', extras: p.extras || '',
         })
       }
-      if (imgRes.success) setExistingGallery(imgRes.data)
-    }
-    load()
+      if (imgRes?.success) setExistingGallery(imgRes.data || [])
   }, [id])
 
   const handleDeleteGallery = async (imageId) => {
@@ -78,12 +79,14 @@ export default function EditProperty() {
     setLoading(false)
   }
 
-  if (!form) {
+  if (status === 'error') return <ErrorState message={error} onRetry={load} />
+
+  if (status === 'loading' || !form) {
     return (
-      <div style={{ textAlign: 'center', padding: '80px', color: '#64748b', fontSize: '15px' }}>
-        <i className="fa fa-spinner fa-spin" style={{ fontSize: '28px', display: 'block', marginBottom: '12px' }} />
-        Loading property...
-      </div>
+      <>
+        <FormSkeleton fields={8} />
+        <FormSkeleton fields={4} title={false} editor />
+      </>
     )
   }
 
