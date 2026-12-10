@@ -6,6 +6,21 @@ import dynamic from 'next/dynamic'
 const QuillEditor = dynamic(() => import('@/app/components/admin/QuillEditor'), { ssr: false })
 
 import { API_URL as API } from '@/service/config'
+import Swal from 'sweetalert2'
+
+// Max size per property image (banner, gallery, apartment). Backend enforces the same limit.
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024
+
+function checkSize(file) {
+  if (file.size <= MAX_IMAGE_BYTES) return true
+  Swal.fire({
+    icon: 'warning',
+    title: 'Image too large',
+    text: `"${file.name}" is ${(file.size / (1024 * 1024)).toFixed(2)} MB. Maximum allowed size is 2 MB.`,
+    background: '#1a1f2e', color: '#f1f5f9', confirmButtonColor: '#2563eb',
+  })
+  return false
+}
 
 const inputStyle = {
   width: '100%', padding: '12px 14px',
@@ -52,20 +67,46 @@ export default function PropertyForm({
   const galleryInputRef = useRef(null)
   const apartmentInputRef = useRef(null)
 
+  // Always update from the latest state (never a stale `form` copy) and skip
+  // no-op updates. Quill editors fire onChange on mount; with `{ ...form }`
+  // the DE and EN editors overwrote each other → "Maximum update depth exceeded".
+  const setField = (key, val) => setForm(f => (f[key] === val ? f : { ...f, [key]: val }))
+
   const bannerPreview = bannerFile
     ? URL.createObjectURL(bannerFile)
     : (form.image ? `${API}${form.image}` : null)
 
   const handleGalleryPick = (e) => {
     const file = e.target.files[0]
-    if (file) onGalleryAdd(file)
+    if (file && checkSize(file)) onGalleryAdd(file)
     e.target.value = ''
   }
 
   const handleApartmentPick = (e) => {
     const file = e.target.files[0]
-    if (file) onApartmentAdd(file)
+    if (file && checkSize(file)) onApartmentAdd(file)
     e.target.value = ''
+  }
+
+  const handleBannerPick = (e) => {
+    const file = e.target.files[0] || null
+    if (file && !checkSize(file)) { e.target.value = ''; return }
+    onBannerChange(file)
+  }
+
+  // Banner image is required: a new file, or (when editing) the one already saved.
+  const handleSubmit = (e) => {
+    if (!bannerFile && !form.image) {
+      e.preventDefault()
+      Swal.fire({
+        icon: 'warning',
+        title: 'Banner image required',
+        text: 'Please upload a banner image for this property.',
+        background: '#1a1f2e', color: '#f1f5f9', confirmButtonColor: '#2563eb',
+      })
+      return
+    }
+    onSubmit(e)
   }
 
   return (
@@ -80,31 +121,31 @@ export default function PropertyForm({
         Text fields have German and English side by side. English is optional — if left blank, the site shows the German text.
       </p>
 
-      <form onSubmit={onSubmit}>
+      <form onSubmit={handleSubmit}>
         <div className="row">
 
           {/* Title — DE / EN */}
           <div className="col-lg-6">
             <label style={labelStyle}>Title <span style={langTag('de')}>DE</span> *</label>
-            <input style={inputStyle} placeholder="e.g. Luxury Villa Wien" value={form.title || ''} onChange={e => setForm({ ...form, title: e.target.value })} required />
+            <input style={inputStyle} placeholder="e.g. Luxury Villa Wien" value={form.title || ''} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} required />
           </div>
           <div className="col-lg-6">
             <label style={labelStyle}>Title <span style={langTag('en')}>EN</span></label>
-            <input style={inputStyle} placeholder="e.g. Luxury Villa Vienna" value={form.title_en || ''} onChange={e => setForm({ ...form, title_en: e.target.value })} />
+            <input style={inputStyle} placeholder="e.g. Luxury Villa Vienna" value={form.title_en || ''} onChange={e => setForm(f => ({ ...f, title_en: e.target.value }))} />
           </div>
 
           {/* Location — DE / EN */}
           <div className="col-lg-6">
             <label style={labelStyle}>Location <span style={langTag('de')}>DE</span> *</label>
-            <input style={inputStyle} placeholder="e.g. 1010 Wien" value={form.location || ''} onChange={e => setForm({ ...form, location: e.target.value })} required />
+            <input style={inputStyle} placeholder="e.g. 1010 Wien" value={form.location || ''} onChange={e => setForm(f => ({ ...f, location: e.target.value }))} required />
           </div>
           <div className="col-lg-6">
             <label style={labelStyle}>Location <span style={langTag('en')}>EN</span></label>
-            <input style={inputStyle} placeholder="e.g. 1010 Vienna" value={form.location_en || ''} onChange={e => setForm({ ...form, location_en: e.target.value })} />
+            <input style={inputStyle} placeholder="e.g. 1010 Vienna" value={form.location_en || ''} onChange={e => setForm(f => ({ ...f, location_en: e.target.value }))} />
           </div>
           <div className="col-lg-4">
             <label style={labelStyle}>Price (€) *</label>
-            <input style={inputStyle} placeholder="e.g. 1200000" value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} required />
+            <input style={inputStyle} placeholder="e.g. 1200000" value={form.price} onChange={e => setForm(f => ({ ...f, price: e.target.value }))} required />
           </div>
           <div className="col-lg-8">
             <label style={labelStyle}>Property Type</label>
@@ -123,7 +164,7 @@ export default function PropertyForm({
                 patch.bathrooms = ''
                 patch.outdoor_area = ''
               }
-              setForm({ ...form, ...patch })
+              setForm(f => ({ ...f, ...patch }))
             }}>
               <option value="villa">Villa / House</option>
               <option value="apartment">Apartment</option>
@@ -140,7 +181,7 @@ export default function PropertyForm({
               return (
                 <div className="col-lg-4">
                   <label style={labelStyle}>Land Area (m²)</label>
-                  <input style={inputStyle} type="number" placeholder="e.g. 800" value={form.plot_size || ''} onChange={e => setForm({ ...form, plot_size: e.target.value })} />
+                  <input style={inputStyle} type="number" placeholder="e.g. 800" value={form.plot_size || ''} onChange={e => setForm(f => ({ ...f, plot_size: e.target.value }))} />
                 </div>
               )
             }
@@ -149,35 +190,35 @@ export default function PropertyForm({
               <>
                 <div className="col-lg-4">
                   <label style={labelStyle}>Living Area (m²)</label>
-                  <input style={inputStyle} type="number" placeholder="e.g. 150" value={form.size} onChange={e => setForm({ ...form, size: e.target.value })} />
+                  <input style={inputStyle} type="number" placeholder="e.g. 150" value={form.size} onChange={e => setForm(f => ({ ...f, size: e.target.value }))} />
                 </div>
                 {isHouse && (
                   <div className="col-lg-4">
                     <label style={labelStyle}>Land Area (m²)</label>
-                    <input style={inputStyle} type="number" placeholder="e.g. 400" value={form.plot_size || ''} onChange={e => setForm({ ...form, plot_size: e.target.value })} />
+                    <input style={inputStyle} type="number" placeholder="e.g. 400" value={form.plot_size || ''} onChange={e => setForm(f => ({ ...f, plot_size: e.target.value }))} />
                   </div>
                 )}
                 <div className="col-lg-4">
                   <label style={labelStyle}>Outdoor Area (m²)</label>
-                  <input style={inputStyle} type="number" placeholder="e.g. 25" value={form.outdoor_area || ''} onChange={e => setForm({ ...form, outdoor_area: e.target.value })} />
+                  <input style={inputStyle} type="number" placeholder="e.g. 25" value={form.outdoor_area || ''} onChange={e => setForm(f => ({ ...f, outdoor_area: e.target.value }))} />
                 </div>
                 <div className="col-lg-4">
                   <label style={labelStyle}>Rooms</label>
-                  <input style={inputStyle} type="number" placeholder="e.g. 4" value={form.rooms} onChange={e => setForm({ ...form, rooms: e.target.value })} />
+                  <input style={inputStyle} type="number" placeholder="e.g. 4" value={form.rooms} onChange={e => setForm(f => ({ ...f, rooms: e.target.value }))} />
                 </div>
                 <div className="col-lg-4">
                   <label style={labelStyle}>Bedrooms</label>
-                  <input style={inputStyle} type="number" placeholder="e.g. 3" value={form.bedrooms} onChange={e => setForm({ ...form, bedrooms: e.target.value })} />
+                  <input style={inputStyle} type="number" placeholder="e.g. 3" value={form.bedrooms} onChange={e => setForm(f => ({ ...f, bedrooms: e.target.value }))} />
                 </div>
                 <div className="col-lg-4">
                   <label style={labelStyle}>Bathrooms</label>
-                  <input style={inputStyle} type="number" placeholder="e.g. 2" value={form.bathrooms} onChange={e => setForm({ ...form, bathrooms: e.target.value })} />
+                  <input style={inputStyle} type="number" placeholder="e.g. 2" value={form.bathrooms} onChange={e => setForm(f => ({ ...f, bathrooms: e.target.value }))} />
                 </div>
                 {/* Floor / Etage — apartments only */}
                 {type === 'apartment' && (
                   <div className="col-lg-4">
                     <label style={labelStyle}>Floor / Etage</label>
-                    <input style={inputStyle} placeholder="e.g. 3. OG, EG, Dachgeschoss" value={form.floor || ''} onChange={e => setForm({ ...form, floor: e.target.value })} />
+                    <input style={inputStyle} placeholder="e.g. 3. OG, EG, Dachgeschoss" value={form.floor || ''} onChange={e => setForm(f => ({ ...f, floor: e.target.value }))} />
                   </div>
                 )}
               </>
@@ -186,7 +227,7 @@ export default function PropertyForm({
 
           <div className="col-lg-4">
             <label style={labelStyle}>Status</label>
-            <select style={inputStyle} value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}>
+            <select style={inputStyle} value={form.status} onChange={e => setForm(f => ({ ...f, status: e.target.value }))}>
               <option>Active</option>
               <option>Pending</option>
               <option>Sold</option>
@@ -194,11 +235,11 @@ export default function PropertyForm({
           </div>
           <div className="col-lg-8">
             <label style={labelStyle}>Commission / Provision</label>
-            <input style={inputStyle} placeholder="e.g. 3% zzgl. 20% USt" value={form.commission || ''} onChange={e => setForm({ ...form, commission: e.target.value })} />
+            <input style={inputStyle} placeholder="e.g. 3% zzgl. 20% USt" value={form.commission || ''} onChange={e => setForm(f => ({ ...f, commission: e.target.value }))} />
           </div>
           <div className="col-lg-12">
             <label style={labelStyle}>Extras</label>
-            <input style={inputStyle} placeholder="e.g. Garage, Balkon, Garten, Keller" value={form.extras || ''} onChange={e => setForm({ ...form, extras: e.target.value })} />
+            <input style={inputStyle} placeholder="e.g. Garage, Balkon, Garten, Keller" value={form.extras || ''} onChange={e => setForm(f => ({ ...f, extras: e.target.value }))} />
           </div>
           <style>{`
             /* Rich-text editors: full width, tall, readable on the dark
@@ -239,8 +280,8 @@ export default function PropertyForm({
             <div className="prop-lang-quill" style={{ marginBottom: '16px' }}>
               <QuillEditor
                 key={`description-de-${editId || 'new'}`}
-                value={form.description}
-                onChange={val => setForm({ ...form, description: val })}
+                value={form.description || ''}
+                onChange={val => setField('description', val)}
                 placeholder="Short description..."
               />
             </div>
@@ -250,8 +291,8 @@ export default function PropertyForm({
             <div className="prop-lang-quill" style={{ marginBottom: '16px' }}>
               <QuillEditor
                 key={`description-en-${editId || 'new'}`}
-                value={form.description_en}
-                onChange={val => setForm({ ...form, description_en: val })}
+                value={form.description_en || ''}
+                onChange={val => setField('description_en', val)}
                 placeholder="Short description..."
               />
             </div>
@@ -262,7 +303,7 @@ export default function PropertyForm({
             <div style={sectionStyle}>
               <label style={{ ...labelStyle, marginBottom: '12px', fontSize: '14px' }}>
                 <i className="fa fa-image" style={{ marginRight: '8px', color: '#60a5fa' }} />
-                Banner Image
+                Banner Image *
               </label>
               {bannerPreview && (
                 <div style={{ marginBottom: '12px' }}>
@@ -271,20 +312,20 @@ export default function PropertyForm({
               )}
               <input
                 type="file" accept="image/*"
-                onChange={e => onBannerChange(e.target.files[0] || null)}
+                onChange={handleBannerPick}
                 style={{ color: '#94a3b8', fontSize: '13px' }}
               />
-              <p style={{ color: '#64748b', fontSize: '12px', margin: '6px 0 0' }}>JPG, PNG, WEBP — max 5MB</p>
+              <p style={{ color: '#64748b', fontSize: '12px', margin: '6px 0 0' }}>JPG, PNG, WEBP — max 2 MB</p>
             </div>
           </div>
 
-          {/* Apartment Images — only for apartment listings, multiple */}
-          {(form.property_type || 'villa') === 'apartment' && (
+          {/* Floor plan images — apartments and houses, multiple */}
+          {['apartment', 'villa'].includes(form.property_type || 'villa') && (
             <div className="col-lg-12">
               <div style={sectionStyle}>
                 <label style={{ ...labelStyle, marginBottom: '12px', fontSize: '14px' }}>
                   <i className="fa fa-building" style={{ marginRight: '8px', color: '#60a5fa' }} />
-                  Apartment Images
+                  Floor Images
                 </label>
 
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-start' }}>
@@ -321,7 +362,7 @@ export default function PropertyForm({
                 </div>
 
                 <input ref={apartmentInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleApartmentPick} />
-                <p style={{ color: '#64748b', fontSize: '12px', margin: '10px 0 0' }}>Shown only on apartment detail pages — click + to add one by one, JPG/PNG/WEBP, max 5MB each</p>
+                <p style={{ color: '#64748b', fontSize: '12px', margin: '10px 0 0' }}>Shown as Floor Plan on apartment and house detail pages — click + to add one by one, JPG/PNG/WEBP, max 2 MB each</p>
               </div>
             </div>
           )}
@@ -370,7 +411,7 @@ export default function PropertyForm({
 
               {/* Hidden single file input */}
               <input ref={galleryInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleGalleryPick} />
-              <p style={{ color: '#64748b', fontSize: '12px', margin: '10px 0 0' }}>Click + to add images one by one — JPG, PNG, WEBP, max 5MB each</p>
+              <p style={{ color: '#64748b', fontSize: '12px', margin: '10px 0 0' }}>Click + to add images one by one — JPG, PNG, WEBP, max 2 MB each</p>
             </div>
           </div>
 
@@ -379,8 +420,8 @@ export default function PropertyForm({
             <div className="prop-lang-quill" style={{ marginBottom: '16px' }}>
               <QuillEditor
                 key={`location_details-de-${editId || 'new'}`}
-                value={form.location_details}
-                onChange={val => setForm({ ...form, location_details: val })}
+                value={form.location_details || ''}
+                onChange={val => setField('location_details', val)}
                 placeholder="Location description..."
               />
             </div>
@@ -390,8 +431,8 @@ export default function PropertyForm({
             <div className="prop-lang-quill" style={{ marginBottom: '16px' }}>
               <QuillEditor
                 key={`location_details-en-${editId || 'new'}`}
-                value={form.location_details_en}
-                onChange={val => setForm({ ...form, location_details_en: val })}
+                value={form.location_details_en || ''}
+                onChange={val => setField('location_details_en', val)}
                 placeholder="Location description..."
               />
             </div>
@@ -401,8 +442,8 @@ export default function PropertyForm({
             <div className="prop-lang-quill" style={{ marginBottom: '16px' }}>
               <QuillEditor
                 key={`features-de-${editId || 'new'}`}
-                value={form.features}
-                onChange={val => setForm({ ...form, features: val })}
+                value={form.features || ''}
+                onChange={val => setField('features', val)}
                 placeholder="Property features..."
               />
             </div>
@@ -412,8 +453,8 @@ export default function PropertyForm({
             <div className="prop-lang-quill" style={{ marginBottom: '16px' }}>
               <QuillEditor
                 key={`features-en-${editId || 'new'}`}
-                value={form.features_en}
-                onChange={val => setForm({ ...form, features_en: val })}
+                value={form.features_en || ''}
+                onChange={val => setField('features_en', val)}
                 placeholder="Property features..."
               />
             </div>
@@ -423,8 +464,8 @@ export default function PropertyForm({
             <div className="prop-lang-quill" style={{ marginBottom: '16px' }}>
               <QuillEditor
                 key={`information-de-${editId || 'new'}`}
-                value={form.information}
-                onChange={val => setForm({ ...form, information: val })}
+                value={form.information || ''}
+                onChange={val => setField('information', val)}
                 placeholder="Additional information..."
               />
             </div>
@@ -434,8 +475,8 @@ export default function PropertyForm({
             <div className="prop-lang-quill" style={{ marginBottom: '16px' }}>
               <QuillEditor
                 key={`information-en-${editId || 'new'}`}
-                value={form.information_en}
-                onChange={val => setForm({ ...form, information_en: val })}
+                value={form.information_en || ''}
+                onChange={val => setField('information_en', val)}
                 placeholder="Additional information..."
               />
             </div>
@@ -447,7 +488,7 @@ export default function PropertyForm({
               const on = form.show_in_sales == 1 || form.show_in_sales === true
               return (
                 <div
-                  onClick={() => setForm({ ...form, show_in_sales: !on })}
+                  onClick={() => setForm(f => ({ ...f, show_in_sales: !on }))}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '12px', cursor: 'pointer', userSelect: 'none' }}
                 >
                   <div style={{
@@ -480,7 +521,7 @@ export default function PropertyForm({
               const on = form.show_in_premium == 1 || form.show_in_premium === true
               return (
                 <div
-                  onClick={() => setForm({ ...form, show_in_premium: !on })}
+                  onClick={() => setForm(f => ({ ...f, show_in_premium: !on }))}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '12px', cursor: 'pointer', userSelect: 'none' }}
                 >
                   <div style={{
@@ -513,7 +554,7 @@ export default function PropertyForm({
               const on = form.show_on_homepage == 1 || form.show_on_homepage === true
               return (
                 <div
-                  onClick={() => setForm({ ...form, show_on_homepage: !on })}
+                  onClick={() => setForm(f => ({ ...f, show_on_homepage: !on }))}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '12px', cursor: 'pointer', userSelect: 'none' }}
                 >
                   <div style={{

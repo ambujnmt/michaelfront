@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import adminApi from '@/lib/adminApi'
+import { useAdminData, TableSkeletonRows, TableErrorRow } from '@/app/components/admin/LoadState'
 
 const statusColor = { New: '#60a5fa', Replied: '#34d399', Closed: '#94a3b8' }
 const thStyle = { padding: '14px 18px', color: '#94a3b8', fontWeight: '700', textAlign: 'left', fontSize: '12px', letterSpacing: '0.8px', textTransform: 'uppercase' }
@@ -129,10 +130,8 @@ export default function SuchagentAdmin() {
   const [page,         setPage]         = useState(1)
   const PER_PAGE = 10
 
-  const fetchEntries = () =>
-    adminApi.getSuchagents().then(d => { if (d.success) setEntries(d.data) })
-
-  useEffect(() => { fetchEntries() }, [])
+  const { status, error, load } = useAdminData(() => adminApi.getSuchagents(), (d) => setEntries(d.data || []))
+  const fetchEntries = () => load({ silent: true })
 
   const updateStatus = async (id, status) => {
     await adminApi.updateSuchagentStatus(id, status)
@@ -193,11 +192,11 @@ export default function SuchagentAdmin() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.length === 0 ? (
+                {status === 'loading' ? (<TableSkeletonRows cols={8} />) : status === 'error' ? (<TableErrorRow cols={8} message={error} onRetry={load} />) : filtered.length === 0 ? (
                   <tr>
                     <td colSpan="8" style={{ padding: '60px', textAlign: 'center', color: '#64748b', fontSize: '15px' }}>
                       <i className="fa fa-search" style={{ fontSize: '32px', display: 'block', marginBottom: '12px', color: '#334155' }} />
-                      {search || statusFilter !== 'All' ? 'No matching entries found' : 'No Search Agent entries yet'}
+                      {search || statusFilter !== 'All' ? 'No matching entries found' : 'No Data Found'}
                     </td>
                   </tr>
                 ) : paginated.map((e, i) => (
@@ -238,7 +237,7 @@ export default function SuchagentAdmin() {
 
           {/* Footer */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px', flexWrap: 'wrap', gap: '12px' }}>
-            <p style={{ color: '#64748b', margin: 0, fontSize: '13px' }}>{filtered.length} / {entries.length} entries</p>
+            {status === 'success' && <p style={{ color: '#64748b', margin: 0, fontSize: '13px' }}>{filtered.length} / {entries.length} entries</p>}
             <Pagination page={page} totalPages={totalPages} setPage={setPage} />
           </div>
         </div>

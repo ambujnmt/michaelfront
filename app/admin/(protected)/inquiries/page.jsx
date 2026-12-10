@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import adminApi from '@/lib/adminApi'
+import { useAdminData, unwrap, TableSkeletonRows, TableErrorRow } from '@/app/components/admin/LoadState'
 
 import { API_URL as API } from '@/service/config'
 const statusColor = { New: '#60a5fa', Replied: '#34d399', Closed: '#94a3b8' }
@@ -186,20 +187,24 @@ export default function Inquiries() {
   const [page, setPage] = useState(1)
   const PER_PAGE = 20
 
-  const fetchData = async () => {
+  // Inquiries are required; the property list only enriches the "Property"
+  // column, so a failure there must not hide the inquiries.
+  const { status, error, load } = useAdminData(async () => {
     const [inqRes, propRes] = await Promise.all([
       adminApi.getInquiries(),
-      adminApi.getProperties(),
+      adminApi.getProperties().catch(() => null),
     ])
-    if (inqRes.success)  setInquiries(inqRes.data)
-    if (propRes.success) {
+    unwrap(inqRes)
+    return { inqRes, propRes }
+  }, ({ inqRes, propRes }) => {
+    setInquiries(inqRes.data || [])
+    if (propRes?.success) {
       const map = {}
-      propRes.data.forEach(p => { map[p.id] = p })
+      ;(propRes.data || []).forEach(p => { map[p.id] = p })
       setPropMap(map)
     }
-  }
-
-  useEffect(() => { fetchData() }, [])
+  })
+  const fetchData = () => load({ silent: true })
 
   const selectRow = (inq) => {
     setSelected(inq)
@@ -260,20 +265,20 @@ export default function Inquiries() {
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', background: '#141824' }}>
-                  {['#', 'Name', 'Email', 'Property', 'Status', 'Actions'].map(h => (
+                  {['Name', 'Email', 'Property', 'Status', 'Actions'].map(h => (
                     <th key={h} style={thStyle}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {filtered.length === 0 ? (
+                {status === 'loading' ? (<TableSkeletonRows cols={5} />) : status === 'error' ? (<TableErrorRow cols={5} message={error} onRetry={load} />) : filtered.length === 0 ? (
                   <tr>
-                    <td colSpan="6" style={{ padding: '60px', textAlign: 'center', color: '#64748b', fontSize: '15px' }}>
+                    <td colSpan="5" style={{ padding: '60px', textAlign: 'center', color: '#64748b', fontSize: '15px' }}>
                       <i className="fa fa-envelope" style={{ fontSize: '32px', display: 'block', marginBottom: '12px', color: '#334155' }} />
-                      {search || statusFilter !== 'All' ? 'No matching inquiries found' : 'No inquiries yet'}
+                      {search || statusFilter !== 'All' ? 'No matching inquiries found' : 'No Data Found'}
                     </td>
                   </tr>
-                ) : paginated.map((inq, i) => {
+                ) : paginated.map((inq) => {
                   const linkedProp = inq.property_id ? propMap[inq.property_id] : null
                   return (
                     <tr key={inq.id}
@@ -288,8 +293,15 @@ export default function Inquiries() {
                       onMouseEnter={e => { if (selected?.id !== inq.id) e.currentTarget.style.background = 'rgba(255,255,255,0.04)' }}
                       onMouseLeave={e => { if (selected?.id !== inq.id) e.currentTarget.style.background = 'transparent' }}
                     >
-                      <td style={tdStyle({ color: '#64748b', fontWeight: '600' })}>{(page - 1) * PER_PAGE + i + 1}</td>
-                      <td style={tdStyle({ color: '#f1f5f9', fontWeight: '700' })}>{inq.name}</td>
+                      <td style={tdStyle({ color: '#f1f5f9', fontWeight: '700' })}>
+                        {/* First letter in a circle before the name — same as Contacts */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                          <span style={{ width: '36px', height: '36px', flexShrink: 0, borderRadius: '50%', background: 'rgba(37,99,235,0.18)', border: '1px solid rgba(96,165,250,0.4)', color: '#93c5fd', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', fontWeight: '800', textTransform: 'uppercase' }}>
+                            {(inq.name || inq.email || '?').trim().charAt(0) || '?'}
+                          </span>
+                          <span>{inq.name}</span>
+                        </div>
+                      </td>
                       <td style={tdStyle({ color: '#94a3b8', fontSize: '13px' })}>{inq.email}</td>
                       <td style={tdStyle()}>
                         {linkedProp
@@ -326,7 +338,7 @@ export default function Inquiries() {
 
           {/* Footer */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px', flexWrap: 'wrap', gap: '12px' }}>
-            <p style={{ color: '#64748b', margin: 0, fontSize: '13px' }}>{filtered.length} / {inquiries.length} inquiries</p>
+            {status === 'success' && <p style={{ color: '#64748b', margin: 0, fontSize: '13px' }}>{filtered.length} / {inquiries.length} inquiries</p>}
             <Pagination page={page} totalPages={totalPages} setPage={setPage} />
           </div>
         </div>

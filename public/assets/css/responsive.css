@@ -65,13 +65,41 @@ img { max-width: 100%; height: auto; }
   .villa-dtl-col h6 { font-size: 18px; }
 }
 
-/* ── HOME SEC 3 — Video banner ──────────────────────────── */
+/* Light background behind the videos until they start playing */
+.video-container,
+.p5-sec3,
+.background-video { background-color: #ececec; }
+
+/* Until the video plays, hide the dark overlays so the light color shows */
+.video-container:has(video[data-playing="false"])::before,
+.p5-sec3:has(video[data-playing="false"]) .overlay { opacity: 0; }
+.video-container::before,
+.p5-sec3 .overlay { transition: opacity 0.4s ease; }
+
+/* ── HOME HERO — top video (HomeHeader) ─────────────────── */
+/* Fixed px height on mobile instead of full-screen 100vh. */
 @media (max-width: 991px) {
-  .p5-sec3 { height: 50vh; margin-top: 30px; }
+  .video-container { height: 450px; }
 }
 @media (max-width: 767px) {
-  .p5-sec3 { height: 40vh; margin-top: 20px; }
+  .video-container { height: 320px; }
+}
+
+/* ── HOME SEC 3 — Video banner ──────────────────────────── */
+@media (max-width: 991px) {
+  /* Fixed px height (not vh) so the banner doesn't jump when the mobile
+     browser's address bar shows/hides while scrolling. */
+  .p5-sec3 { height: 340px; margin-top: 30px; }
+}
+@media (max-width: 767px) {
+  .p5-sec3 { height: 220px; margin-top: 20px; }
   .p5-sec3 h3 { font-size: 18px; width: 92%; }
+  /* Long German words ("AUSSERGEWÖHNLICHE") don't fit at 70% width / 26px */
+  .p5-sec3 .content { padding: 0 16px; }
+  .p5-sec3 .content h1 { max-width: 100%; font-size: 20px; line-height: 30px; letter-spacing: 0.5px; }
+}
+@media (max-width: 380px) {
+  .p5-sec3 .content h1 { font-size: 17px; line-height: 26px; }
 }
 
 /* ── HOME SEC 4 — Traumimmobilie ────────────────────────── */

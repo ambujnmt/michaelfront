@@ -8600,6 +8600,7 @@ header .logo{
     position: relative;
     top: 80px;
 	float: right;
+	display: none !important;
 }
 
 .owl-carousel .owl-dots .owl-dot {

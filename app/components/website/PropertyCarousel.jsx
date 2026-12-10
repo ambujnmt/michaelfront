@@ -25,7 +25,8 @@ export default function PropertyCarousel() {
   // Homepage teaser: properties the admin flagged with the "Show on
   // Homepage" toggle (Admin → Properties), sorted by the admin-set "Order"
   // column (unordered ones last, newest-first), capped at 3.
-  const featured = localizeProperties(properties.slice(0, 3), lang)
+  // const featured = localizeProperties(properties.slice(0, 3), lang)
+  const featured = localizeProperties(properties, lang)
 
   return (
     <section className="p4-sec1 p5-sec1">
@@ -48,11 +49,11 @@ export default function PropertyCarousel() {
       </div>
 
       <div className="col-lg-12 col-md-12 text-center p-5-btn">
-        <a href="/immobilien">
-          <button type="button" className="btn btn1">
-            {lang === 'de' ? 'Mehr anzeigen' : 'Show More'}
-          </button>
-        </a>
+        {/* A real link styled as a button. A <button> nested in an <a> is
+            invalid HTML, and browsers disagree on which element gets the click. */}
+        <Link href="/immobilien" className="btn btn1" style={{ textDecoration: 'none' }}>
+          {lang === 'de' ? 'Mehr anzeigen' : 'Show More'}
+        </Link>
       </div>
 
     </section>
@@ -90,6 +91,10 @@ function PropertyCard({ p, tr }) {
       <img
         src={p.image ? `${API}${p.image}` : '/assets/img/p6-villa-img1.png'}
         alt={p.title}
+        loading="lazy"
+        decoding="async"
+        width="800"
+        height="600"
         style={{
           width: '100%',
           height: '100%',
@@ -124,7 +129,7 @@ function PropertyCard({ p, tr }) {
           bottom: 0,
           padding: '20px 24px',
           background: 'rgba(255,255,255,0.92)', // light panel, not a black block
-          backdropFilter: 'blur(2px)',
+          backdropFilter: 'blur(2px)', WebkitBackdropFilter: 'blur(2px)', // Safari needs the prefix
           transform: hovered ? 'translateY(0%)' : 'translateY(100%)',
           transition: 'transform 0.3s ease',
         }}

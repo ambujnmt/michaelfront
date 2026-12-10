@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import adminApi from '@/lib/adminApi'
+import { useAdminData, unwrap, FormSkeleton, ErrorState } from '@/app/components/admin/LoadState'
 
 import { API_URL as API } from '@/service/config'
 
@@ -17,24 +18,26 @@ export default function PropertyView() {
   const { id } = useParams()
   const [property, setProperty] = useState(null)
   const [gallery, setGallery] = useState([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    Promise.all([
+  const { status, error, load } = useAdminData(async () => {
+    const [propRes, imgRes] = await Promise.all([
       adminApi.getProperty(id),
-      adminApi.getPropertyImages(id),
-    ]).then(([propRes, imgRes]) => {
-      if (propRes.success) setProperty(propRes.data)
-      if (imgRes.success) setGallery(imgRes.data)
-      setLoading(false)
-    })
+      adminApi.getPropertyImages(id).catch(() => null), // gallery is optional
+    ])
+    unwrap(propRes)
+    return { propRes, imgRes }
+  }, ({ propRes, imgRes }) => {
+    setProperty(propRes.data || null)
+    setGallery(imgRes?.success ? (imgRes.data || []) : [])
   }, [id])
 
-  if (loading) return (
-    <div style={{ textAlign: 'center', padding: '80px', color: '#64748b' }}>
-      <i className="fa fa-spinner fa-spin" style={{ fontSize: '32px' }} />
-    </div>
+  if (status === 'loading') return (
+    <>
+      <FormSkeleton fields={4} />
+      <FormSkeleton fields={6} title={false} editor />
+    </>
   )
+
+  if (status === 'error') return <ErrorState message={error} onRetry={load} />
 
   if (!property) return (
     <div style={{ textAlign: 'center', padding: '80px', color: '#f87171' }}>Property not found.</div>

@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import adminApi from '@/lib/adminApi'
+import { useAdminData, Skeleton, SkeletonStyles, ErrorState } from '@/app/components/admin/LoadState'
 
 const statCards = (s) => [
   { label: 'Total Properties', value: s.totalProperties, icon: 'fa-building', bg: 'linear-gradient(135deg,#3b82f6,#1d4ed8)', shadow: 'rgba(59,130,246,0.4)' },
@@ -18,19 +19,30 @@ const quickLinks = [
 
 export default function Dashboard() {
 
-  const [stats, setStats] = useState({ totalProperties: 0, totalInquiries: 0, newInquiries: 0 })
-
-  useEffect(() => {
-    adminApi.getStats()
-      .then(data => { if (data.success) setStats(data.data) })
-      .catch(() => {})
-  }, [])
+  // Cards render immediately with the last known numbers (saved on every
+  // successful fetch, and pre-fetched at login); fresh numbers replace them
+  // silently when the API answers. No loading state, no misleading "0".
+  // (Safe to read localStorage here: the admin layout only renders pages
+  // client-side, after its auth check.)
+  const [stats, setStats] = useState(() => adminApi.getCachedStats())
+  const { status: fetchStatus, error, load } = useAdminData(() => adminApi.getStats(), (res) => setStats(res.data || {}))
+  // With cached numbers on screen we're never "loading", and a failed refresh
+  // keeps showing them rather than replacing the cards with an error.
+  const status = stats && fetchStatus !== 'success' ? 'success' : fetchStatus
 
   return (
     <>
+      <SkeletonStyles />
+      {status === 'error' && (
+        <div style={{ marginBottom: '28px' }}>
+          <ErrorState message={error} onRetry={load} />
+        </div>
+      )}
+
       {/* Stat Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '20px', marginBottom: '28px' }}>
-        {statCards(stats).map((c) => (
+      {status !== 'error' && (
+      <div aria-busy={status === 'loading'} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '20px', marginBottom: '28px' }}>
+        {statCards(stats || {}).map((c) => (
           <div key={c.label} style={{
             background: c.bg, borderRadius: '18px', padding: '28px',
             boxShadow: `0 8px 24px ${c.shadow}`, color: '#fff',
@@ -38,7 +50,11 @@ export default function Dashboard() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <p style={{ margin: '0 0 12px', fontSize: '14px', color: 'rgba(255,255,255,0.85)', fontWeight: '500' }}>{c.label}</p>
-                <h2 style={{ margin: 0, fontSize: '48px', fontWeight: '800', lineHeight: 1, color: '#fff' }}>{c.value}</h2>
+                {status === 'loading' ? (
+                  <Skeleton width={72} height={48} radius={10} style={{ backgroundColor: 'rgba(255,255,255,0.18)', backgroundImage: 'linear-gradient(90deg, rgba(255,255,255,0) 0px, rgba(255,255,255,0.25) 160px, rgba(255,255,255,0) 320px)' }} />
+                ) : (
+                  <h2 style={{ margin: 0, fontSize: '48px', fontWeight: '800', lineHeight: 1, color: '#fff' }}>{c.value ?? 0}</h2>
+                )}
               </div>
               <div style={{
                 width: '50px', height: '50px', borderRadius: '14px',
@@ -51,6 +67,7 @@ export default function Dashboard() {
           </div>
         ))}
       </div>
+      )}
 
       {/* Quick Links */}
       <div style={{ background: '#1a1f2e', borderRadius: '18px', padding: '28px', border: '1px solid rgba(255,255,255,0.1)' }}>

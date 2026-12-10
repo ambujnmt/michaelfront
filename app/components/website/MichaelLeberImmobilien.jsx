@@ -37,6 +37,12 @@ export default function MichaelLeberImmobilien() {
           text-transform: uppercase;
           margin-bottom: 18px;
         }
+        /* Justified text leaves big word gaps on narrow screens */
+        .ml-intro { text-align: justify; }
+        @media (max-width: 767px) {
+          .ml-heading { font-size: 28px; line-height: 38px; }
+          .ml-intro { text-align: left; }
+        }
       `}</style>
 
       <div className="container">
@@ -44,8 +50,8 @@ export default function MichaelLeberImmobilien() {
           <div className="col-lg-12 col-md-12 mx-auto">
             <div className="head-sec text-center" style={{ width: '100%', margin: '0 auto', padding: '0 15px' }}>
               <h2 className="ml-heading">{mlHeading}</h2>
-              <p style={{ marginBottom: '12px', color: '#666', lineHeight: 1.75, textAlign: 'justify' }}>{mlIntro1}</p>
-              <p style={{ margin: 0, color: '#666', lineHeight: 1.75, textAlign: 'justify' }}>{mlIntro2}</p>
+              <p style={{ marginBottom: '12px', color: '#666', lineHeight: 1.75 }} className="ml-intro">{mlIntro1}</p>
+              <p style={{ margin: 0, color: '#666', lineHeight: 1.75 }} className="ml-intro">{mlIntro2}</p>
             </div>
           </div>
         </div>

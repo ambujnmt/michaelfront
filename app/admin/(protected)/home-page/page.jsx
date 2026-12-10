@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import adminApi from '@/lib/adminApi'
+import { useAdminData, FormSkeleton, ErrorState } from '@/app/components/admin/LoadState'
 import { API_URL as API } from '@/service/config'
 
 const inputStyle = {
@@ -154,7 +155,6 @@ const emptyIntroForm = {
 
 export default function HomePageSettings() {
   const [loading, setLoading] = useState(false)
-  const [loaded, setLoaded] = useState(false)
   const [msg, setMsg] = useState('')
   const [msgOk, setMsgOk] = useState(true)
 
@@ -170,8 +170,10 @@ export default function HomePageSettings() {
   // Home Intro state
   const [introForm, setIntroForm] = useState(emptyIntroForm)
 
-  useEffect(() => {
-    Promise.all([adminApi.getVideoBanner(), adminApi.getHomeIntro()]).then(([bannerRes, introRes]) => {
+  // Form stays hidden until the saved content has loaded — if the request
+  // fails we show an error + Retry instead of an empty form that could be
+  // saved over the real content.
+  const { status, error, load } = useAdminData(() => Promise.all([adminApi.getVideoBanner(), adminApi.getHomeIntro()]), ([bannerRes, introRes]) => {
       if (bannerRes.success && bannerRes.data) {
         setBannerForm(prev => ({ ...prev, ...bannerRes.data }))
         if (bannerRes.data.video) setSavedVideo(bannerRes.data.video)
@@ -180,8 +182,7 @@ export default function HomePageSettings() {
       if (introRes.success && introRes.data) {
         setIntroForm(prev => ({ ...prev, ...introRes.data }))
       }
-    }).finally(() => setLoaded(true))
-  }, [])
+  })
 
   const handleVideoChange = (e) => {
     const file = e.target.files[0]
@@ -229,9 +230,8 @@ export default function HomePageSettings() {
     setTimeout(() => setMsg(''), 3000)
   }
 
-  if (!loaded) {
-    return <div style={{ textAlign: 'center', padding: '60px', color: '#64748b' }}><i className="fa fa-spinner fa-spin" style={{ fontSize: '28px' }} /></div>
-  }
+  if (status === 'loading') return <FormSkeleton fields={6} />
+  if (status === 'error') return <ErrorState message={error} onRetry={load} />
 
   return (
     <form onSubmit={handleSubmit}>

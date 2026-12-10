@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import adminApi from '@/lib/adminApi'
+import { useAdminData, TableSkeletonRows, TableErrorRow } from '@/app/components/admin/LoadState'
 import Swal from 'sweetalert2'
 
 import { BASE_URL } from '@/service/config'
@@ -121,8 +122,8 @@ export default function SliderPage() {
   const [selected, setSelected] = useState(null)
   const [modal, setModal] = useState(null) // { mode: 'add'|'edit', slide: null|obj }
 
-  const load = () => adminApi.getSliders().then(d => { if (d.success) setSliders(d.data) })
-  useEffect(() => { load() }, [])
+  const { status, error, load: initialLoad } = useAdminData(() => adminApi.getSliders(), (d) => setSliders(d.data || []))
+  const load = (opts = { silent: true }) => initialLoad(opts)
 
   const handleDelete = async (id) => {
     if (!confirm('Delete this slide?')) return
@@ -159,10 +160,10 @@ export default function SliderPage() {
                 </tr>
               </thead>
               <tbody>
-                {sliders.length === 0 ? (
+                {status === 'loading' ? (<TableSkeletonRows cols={7} />) : status === 'error' ? (<TableErrorRow cols={7} message={error} onRetry={() => initialLoad()} />) : sliders.length === 0 ? (
                   <tr><td colSpan="7" style={{ padding: '60px', textAlign: 'center', color: '#64748b', fontSize: '15px' }}>
                     <i className="fa fa-picture-o" style={{ fontSize: '32px', display: 'block', marginBottom: '12px', color: '#334155' }} />
-                    No slides yet
+                    No Data Found
                   </td></tr>
                 ) : sliders.map((s, i) => (
                   <tr key={s.id} onClick={() => setSelected(s)}

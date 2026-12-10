@@ -25,7 +25,23 @@ export default function Immobilien() {
 
   useEffect(() => {
     websiteApi.getProperties().then(res => {
-      if (res.success) setProperties(res.data)
+      // Order (API sends newest first; it is shared with the admin list, so the order is set here):
+      // 1. properties without a "List Order" -> ascending (oldest first, new ones at the end)
+      // 2. a property with "List Order" N is put at position N of that list
+      //    (only one saved as 3 -> it is 3rd, not first). Nothing saved -> plain ascending.
+      if (res.success) {
+        const time = (p) => new Date(p.created_at || 0).getTime() || 0
+        const ascending = (a, b) => time(a) - time(b) || (a.id || 0) - (b.id || 0)
+        const orderOf = (p) => Number(p.list_order) || 0
+
+        const list = res.data.filter((p) => orderOf(p) <= 0).sort(ascending)
+        res.data
+          .filter((p) => orderOf(p) > 0)
+          .sort((a, b) => orderOf(a) - orderOf(b) || ascending(a, b))
+          .forEach((p) => list.splice(Math.min(orderOf(p) - 1, list.length), 0, p))
+
+        setProperties(list)
+      }
       setLoading(false)
     })
   }, [])
@@ -242,7 +258,7 @@ function PropertyCard({ p, tr }) {
           bottom: 0,
           padding: '20px 24px',
           background: 'rgba(255,255,255,0.92)', // light panel, not a black block
-          backdropFilter: 'blur(2px)',
+          backdropFilter: 'blur(2px)', WebkitBackdropFilter: 'blur(2px)', // Safari needs the prefix
           transform: hovered ? 'translateY(0%)' : 'translateY(100%)',
           transition: 'transform 0.3s ease',
         }}

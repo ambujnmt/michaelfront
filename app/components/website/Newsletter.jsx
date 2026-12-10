@@ -5,10 +5,14 @@ import websiteApi from '@/lib/websiteApi'
 import { useLanguage } from '@/lib/LanguageContext'
 import { useSiteInfo } from '@/lib/SiteInfoContext'
 import { API_URL as API } from '@/service/config'
+import { useInView } from './LazyVideo'
 
 export default function Newsletter() {
   const { lang } = useLanguage()
   const siteInfo = useSiteInfo()
+  // Background image sits at the bottom of the page — fetch it only when the
+  // section is about to scroll into view.
+  const [sectionRef, inView] = useInView('400px')
   const [email, setEmail] = useState('')
   const [status, setStatus] = useState(null) // 'success' | 'error' | 'duplicate' | null
   const [loading, setLoading] = useState(false)
@@ -61,8 +65,9 @@ export default function Newsletter() {
 
   return (
     <section
+      ref={sectionRef}
       className="newsletter-sec"
-      style={siteInfo.newsletter_bg ? {
+      style={siteInfo.newsletter_bg && inView ? {
         backgroundImage: `url(${API}${siteInfo.newsletter_bg})`,
         backgroundSize: 'cover',
         backgroundPosition: 'center',

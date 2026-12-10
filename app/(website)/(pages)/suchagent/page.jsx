@@ -36,7 +36,7 @@ export default function Suchagent() {
         {/* Page Heading */}
         <div className="row mb-5">
           <div className="col-12">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '8px' }}>
               <h1 style={{ fontSize: '38px', fontWeight: '700', textTransform: 'uppercase', margin: 0, fontFamily: 'var(--head-font)' }}>
                 {tr.bannerTitle}
               </h1>

@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import adminApi from '@/lib/adminApi'
 import Swal from 'sweetalert2'
+import { useAdminData, TableSkeletonRows, TableErrorRow, EmptyState } from '@/app/components/admin/LoadState'
 
 const thStyle = { padding: '14px 18px', color: '#94a3b8', fontWeight: '700', textAlign: 'left', fontSize: '12px', letterSpacing: '0.8px', textTransform: 'uppercase' }
 const tdStyle = (extra = {}) => ({ padding: '15px 18px', fontSize: '14px', color: '#cbd5e1', ...extra })
@@ -10,17 +11,8 @@ const tdStyle = (extra = {}) => ({ padding: '15px 18px', fontSize: '14px', color
 export default function Subscribers() {
   const [subscribers, setSubscribers] = useState([])
   const [search, setSearch] = useState('')
-  const [loading, setLoading] = useState(true)
-
-  const fetchSubscribers = () => {
-    setLoading(true)
-    adminApi.getSubscribers().then(res => {
-      if (res.success) setSubscribers(res.data)
-      setLoading(false)
-    })
-  }
-
-  useEffect(() => { fetchSubscribers() }, [])
+  const { status, error, load } = useAdminData(() => adminApi.getSubscribers(), (res) => setSubscribers(res.data || []))
+  const fetchSubscribers = () => load({ silent: true })
 
   const handleDelete = async (id, email) => {
     const result = await Swal.fire({
@@ -74,35 +66,36 @@ export default function Subscribers() {
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', background: '#141824' }}>
-              {['#', 'Email', 'Subscribed On', 'Action'].map(h => (
+              {['Email', 'Subscribed On', 'Action'].map(h => (
                 <th key={h} style={thStyle}>{h}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan="4" style={{ padding: '60px', textAlign: 'center', color: '#64748b' }}>
-                  Loading...
-                </td>
-              </tr>
+            {status === 'loading' ? (
+              <TableSkeletonRows cols={3} />
+            ) : status === 'error' ? (
+              <TableErrorRow cols={3} message={error} onRetry={load} />
             ) : filtered.length === 0 ? (
               <tr>
-                <td colSpan="4" style={{ padding: '60px', textAlign: 'center', color: '#64748b', fontSize: '15px' }}>
-                  <i className="fa fa-bell-slash" style={{ fontSize: '32px', display: 'block', marginBottom: '12px', color: '#334155' }} />
-                  {search ? 'No matching subscribers' : 'No subscribers yet'}
+                <td colSpan="3" style={{ padding: '60px' }}>
+                  <EmptyState icon="fa-bell-slash">{search ? 'No matching subscribers found' : 'No Data Found'}</EmptyState>
                 </td>
               </tr>
-            ) : filtered.map((s, i) => (
+            ) : filtered.map((s) => (
               <tr key={s.id}
                 style={{ borderBottom: '1px solid rgba(255,255,255,0.06)', transition: 'background 0.15s' }}
                 onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.04)'}
                 onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
               >
-                <td style={tdStyle({ color: '#64748b', fontWeight: '600' })}>{i + 1}</td>
                 <td style={tdStyle({ color: '#f1f5f9', fontWeight: '600' })}>
-                  <i className="fa fa-envelope" style={{ marginRight: '8px', color: '#60a5fa' }} />
-                  {s.email}
+                  {/* First letter in a circle before the email — same as Contacts */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <span style={{ width: '36px', height: '36px', flexShrink: 0, borderRadius: '50%', background: 'rgba(37,99,235,0.18)', border: '1px solid rgba(96,165,250,0.4)', color: '#93c5fd', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', fontWeight: '800', textTransform: 'uppercase' }}>
+                      {(s.email || '?').trim().charAt(0) || '?'}
+                    </span>
+                    <span>{s.email}</span>
+                  </div>
                 </td>
                 <td style={tdStyle({ color: '#94a3b8' })}>{formatDate(s.created_at)}</td>
                 <td style={tdStyle()}>
@@ -122,9 +115,9 @@ export default function Subscribers() {
       </div>
 
       {/* Count */}
-      <p style={{ color: '#64748b', margin: '12px 0 0 4px', fontSize: '13px' }}>
+      {status === 'success' && <p style={{ color: '#64748b', margin: '12px 0 0 4px', fontSize: '13px' }}>
         {filtered.length} / {subscribers.length} subscribers
-      </p>
+      </p>}
     </>
   )
 }
